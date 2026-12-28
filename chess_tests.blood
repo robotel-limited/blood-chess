@@ -162,6 +162,37 @@ test "stalemate is detected when the side has no legal move and no check" {
     assert compute_status(g) == STATUS_STALEMATE
 }
 
+test "alpha-beta finds mate in one deterministically" {
+    let g = empty_game()
+    place(mut g, make_sq(0u64, 0u64), KIND_KING, SIDE_BLACK)
+    place(mut g, make_sq(2u64, 2u64), KIND_KING, SIDE_WHITE)
+    place(mut g, make_sq(7u64, 1u64), KIND_QUEEN, SIDE_WHITE)
+    g.side = SIDE_WHITE
+    let mv = choose_move(g, 1i32, false)
+    assert mv != NO_MOVE
+    assert move_from(mv) == make_sq(7u64, 1u64)
+    assert move_to(mv) == make_sq(1u64, 1u64)
+    let again = choose_move(g, 1i32, false)
+    assert again == mv
+    let next = make_move(g, move_from(mv), move_to(mv))
+    assert next.status == STATUS_WHITE_WINS
+}
+
+test "computer picks legal deterministic moves at every level" {
+    let g = initial_game()
+    for level in 1..=3u64 {
+        let states = Vec.filled<Game>(1u64, g)
+        let mv = wasm_game_ai(mut states.slice_mut(0u64, 1u64), level.to_u32())
+        assert mv != NO_MOVE
+        assert is_legal(g, move_from(mv), move_to(mv))
+        let side = wasm_game_side(states.slice(0u64, 1u64))
+        assert side == SIDE_BLACK.to_u32()
+    }
+    let first = choose_move(g, 2i32, true)
+    let second = choose_move(g, 2i32, true)
+    assert first == second
+}
+
 test "wasm game exports reset, list and play a move" {
     let states = Vec.filled<Game>(1u64, empty_game())
     wasm_game_reset(mut states.slice_mut(0u64, 1u64))

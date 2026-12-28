@@ -549,6 +549,10 @@ let gameStatus = 0;
 let inCheck = false;
 
 const CELL_EMPTY = 255;
+const AI_SIDE = 1;
+let aiLevel = 2;
+let aiTimer = null;
+let aiThinking = false;
 
 const PIECES = [
   { kind: 0, name: 'Regele', baseR: 1.00, height: 4.20 },
@@ -565,6 +569,8 @@ const BOARD_PIECE_SCALE = 0.78;
 const titleEl = document.getElementById('pieceTitle');
 const ledeEl = document.getElementById('pieceLede');
 const themeGroup = document.getElementById('themeGroup');
+const levelWrap = document.getElementById('levelWrap');
+const levelSelect = document.getElementById('levelSelect');
 const resetBtn = document.getElementById('resetBtn');
 const statusEl = document.getElementById('status');
 const pieceButtons = Array.from(document.querySelectorAll('.pieces [data-kind]'));
@@ -758,10 +764,12 @@ function selectPiece(mode, kind) {
     button.classList.toggle('active', button.dataset.kind === activeKind);
   }
   themeGroup.hidden = mode === 'board';
+  levelWrap.hidden = mode !== 'board';
   resetBtn.hidden = mode !== 'board';
+  if (mode !== 'board') cancelAi();
   if (mode === 'board') {
     titleEl.textContent = 'Tabla de șah';
-    ledeEl.textContent = 'Click pe o piesă pentru a-i vedea mutările legale, apoi click pe o casetă luminată pentru a muta.';
+    updateBoardLede();
   } else if (mode === 'all') {
     titleEl.textContent = 'Piesele';
     ledeEl.textContent = 'Setul complet: șase piese de șah generate procedural în Blood, randate în timp real cu WebGL2.';
@@ -843,6 +851,13 @@ function refreshGameInfo() {
   inCheck = (wasm.game_check(gameStatePtr, 1) >>> 0) !== 0;
 }
 
+function updateBoardLede() {
+  if (view.mode !== 'board') return;
+  ledeEl.textContent = aiLevel > 0
+    ? 'Joci cu albul; calculatorul mută negrul. Click pe o piesă pentru mutările legale, apoi pe o casetă luminată.'
+    : 'Click pe o piesă pentru a-i vedea mutările legale, apoi click pe o casetă luminată pentru a muta.';
+}
+
 function updateStatus() {
   refreshGameInfo();
   let text = gameSide === 0 ? 'Alb la mutare' : 'Negru la mutare';
@@ -856,6 +871,9 @@ function updateStatus() {
   } else if (gameStatus === 3) {
     text = 'Remiză — rege blocat';
     state = 'over';
+  } else if (aiThinking && gameSide === AI_SIDE) {
+    text = 'Calculatorul gândește…';
+    state = 'thinking';
   } else if (inCheck) {
     text = gameSide === 0 ? 'Albul este în șah' : 'Negrul este în șah';
     state = 'check';
@@ -863,6 +881,46 @@ function updateStatus() {
   statusEl.textContent = text;
   statusEl.classList.toggle('check', state === 'check');
   statusEl.classList.toggle('over', state === 'over');
+  statusEl.classList.toggle('thinking', state === 'thinking');
+}
+
+function cancelAi() {
+  if (aiTimer !== null) {
+    clearTimeout(aiTimer);
+    aiTimer = null;
+  }
+  aiThinking = false;
+}
+
+function maybeScheduleAi() {
+  if (aiTimer !== null) {
+    clearTimeout(aiTimer);
+    aiTimer = null;
+  }
+  const active = view.mode === 'board' && aiLevel > 0 && gameStatus === 0 && gameSide === AI_SIDE;
+  if (!active) {
+    if (aiThinking) {
+      aiThinking = false;
+      updateStatus();
+    }
+    return;
+  }
+  aiThinking = true;
+  updateStatus();
+  aiTimer = setTimeout(() => {
+    aiTimer = null;
+    if (!wasm || view.mode !== 'board' || aiLevel <= 0 || gameStatus !== 0 || gameSide !== AI_SIDE) {
+      aiThinking = false;
+      if (wasm) updateStatus();
+      return;
+    }
+    wasm.game_ai(gameStatePtr, 1, aiLevel);
+    aiThinking = false;
+    clearSelection();
+    syncBoard();
+    updateStatus();
+    view.lastInteract = performance.now();
+  }, 240);
 }
 
 function clearSelection() {
@@ -890,10 +948,12 @@ function selectSquare(s) {
 
 function resetGame() {
   if (!wasm) return;
+  cancelAi();
   wasm.game_reset(gameStatePtr, 1);
   clearSelection();
   syncBoard();
   updateStatus();
+  maybeScheduleAi();
   view.lastInteract = performance.now();
 }
 
@@ -1044,6 +1104,7 @@ function pickSquare(clientX, clientY) {
 
 function onBoardClick(clientX, clientY) {
   if (view.mode !== 'board' || !wasm) return;
+  if (aiLevel > 0 && gameSide === AI_SIDE) return;
   const s = pickSquare(clientX, clientY);
   view.lastInteract = performance.now();
   if (s < 0) {
@@ -1062,6 +1123,7 @@ function onBoardClick(clientX, clientY) {
         if (moved) {
           syncBoard();
           updateStatus();
+          maybeScheduleAi();
         }
         return;
       }
@@ -1085,8 +1147,21 @@ for (const button of pieceButtons) {
     if (raw === 'board') selectPiece('board', view.kind);
     else if (raw === 'all') selectPiece('all', view.kind);
     else selectPiece('single', Number(raw) || 0);
+    if (wasm) {
+      updateStatus();
+      if (raw === 'board') maybeScheduleAi();
+    }
   });
 }
+
+levelSelect.addEventListener('change', () => {
+  aiLevel = Number(levelSelect.value) || 0;
+  cancelAi();
+  updateBoardLede();
+  updateStatus();
+  maybeScheduleAi();
+  view.lastInteract = performance.now();
+});
 
 resetBtn.addEventListener('click', resetGame);
 
@@ -1393,7 +1468,7 @@ function frame(now) {
   }
 
   const idle = now - view.lastInteract > 1400;
-  const spinTarget = view.autoSpin && !view.dragging && idle && selectedSq < 0 ? 1 : 0;
+  const spinTarget = view.autoSpin && !view.dragging && idle && selectedSq < 0 && !aiThinking ? 1 : 0;
   view.spinWeight += (spinTarget - view.spinWeight) * (1 - Math.exp(-dt * 2.2));
   const k = 1 - Math.exp(-dt * 4.2);
   view.azimuth += (view.azimuthTarget - view.azimuth) * k;
@@ -1468,6 +1543,7 @@ async function boot() {
   boardMesh = createPieceGeometry(boardVertices, boardIndicesArr);
 
   lastPortrait = isPortrait();
+  aiLevel = Number(levelSelect.value) || 0;
   selectPiece('board', 0);
   syncBoard();
   updateStatus();

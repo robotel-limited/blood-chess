@@ -58,7 +58,7 @@ h1 {
   margin: 0;
   font-family: "Cormorant Garamond", "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
   font-weight: 500;
-  font-size: clamp(42px, 5.2vw, 68px);
+  font-size: clamp(29px, 3.64vw, 48px);
   line-height: 0.92;
   letter-spacing: -0.015em;
   color: #f2eddf;
@@ -123,7 +123,10 @@ h1 {
   right: clamp(18px, 3.2vw, 48px);
   display: flex;
   align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 10px;
+  max-width: calc(100vw - 32px);
   z-index: 2;
 }
 
@@ -176,6 +179,50 @@ h1 {
 }
 
 .toggle:hover { color: rgba(236, 230, 216, 0.86); }
+
+.level-toggle {
+  position: relative;
+  padding-right: 26px;
+  cursor: pointer;
+}
+
+.level-toggle .tag {
+  color: rgba(236, 230, 216, 0.5);
+}
+
+.level-toggle::after {
+  content: "";
+  position: absolute;
+  right: 13px;
+  top: 50%;
+  width: 5px;
+  height: 5px;
+  border-right: 1px solid currentColor;
+  border-bottom: 1px solid currentColor;
+  transform: translateY(-70%) rotate(45deg);
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.level-select {
+  appearance: none;
+  -webkit-appearance: none;
+  border: 0;
+  background: transparent;
+  color: #f0e3c4;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+  outline: none;
+  padding: 0;
+  margin: 0;
+}
+
+.level-select option {
+  color: #111;
+  background: #fff;
+}
 
 .toggle .dot {
   width: 6px;
@@ -245,6 +292,11 @@ h1 {
   box-shadow: 0 0 24px rgba(216, 179, 106, 0.22);
 }
 
+.status.thinking {
+  color: #ffe0ad;
+  border-color: rgba(255, 210, 140, 0.5);
+}
+
 .loading {
   position: fixed;
   inset: 0;
@@ -283,10 +335,10 @@ h1 {
 @media (max-width: 720px) {
   .brand { top: 22px; left: 18px; }
   .eyebrow { display: none; }
-  h1 { font-size: 38px; }
+  h1 { font-size: 27px; }
   .lede { display: none; }
   .controls {
-    top: 20px;
+    top: 64px;
     right: 16px;
     gap: 6px;
   }
@@ -295,6 +347,11 @@ h1 {
     font-size: 9px;
     letter-spacing: 0.12em;
   }
+  .level-toggle {
+    padding-right: 22px;
+  }
+  .level-toggle .tag { display: none; }
+  .level-toggle::after { right: 10px; }
   .pieces {
     position: fixed;
     left: 0;
@@ -323,7 +380,7 @@ h1 {
   .hint { bottom: 16px; font-size: 9px; letter-spacing: 0.16em; }
   .hint span:first-child, .hint .sep { display: none; }
   .status {
-    top: 64px;
+    top: 104px;
     right: auto;
     bottom: auto;
     left: 18px;

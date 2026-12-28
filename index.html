@@ -14,7 +14,7 @@
 <header class="brand">
   <p class="eyebrow">Blood Chess <span>·</span> studiu 3D</p>
   <h1 id="pieceTitle">Tabla de șah</h1>
-  <p class="lede" id="pieceLede">Click pe o piesă pentru a-i vedea mutările legale, apoi click pe o casetă luminată pentru a muta.</p>
+  <p class="lede" id="pieceLede">Joci cu albul; calculatorul mută negrul. Click pe o piesă pentru mutările legale, apoi pe o casetă luminată.</p>
   <nav class="pieces" aria-label="Alege vederea">
     <button type="button" data-kind="board" class="active">Tabla de șah</button>
     <button type="button" data-kind="all">Toate piesele</button>
@@ -32,6 +32,15 @@
     <button type="button" data-theme="ivory" class="active">Fildeș</button>
     <button type="button" data-theme="ebony">Abanos</button>
   </div>
+  <label class="toggle level-toggle" id="levelWrap" title="Nivel calculator">
+    <span class="tag">Calculator</span>
+    <select id="levelSelect" class="level-select" aria-label="Nivel calculator">
+      <option value="0">Oprit</option>
+      <option value="1">Ușor</option>
+      <option value="2" selected>Mediu</option>
+      <option value="3">Greu</option>
+    </select>
+  </label>
   <button type="button" id="resetBtn" class="toggle">Joc nou</button>
   <button type="button" id="spinBtn" class="toggle active" aria-pressed="true">
     <span class="dot"></span>Rotire
