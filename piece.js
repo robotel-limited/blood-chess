@@ -315,6 +315,53 @@ const DEPTH_FS = `#version 300 es
 precision highp float;
 void main() {}`;
 
+const HL_VS = `#version 300 es
+precision highp float;
+layout(location = 0) in vec2 aPos;
+uniform mat4 uViewProj;
+uniform vec3 uCenter;
+uniform float uSize;
+out vec2 vUv;
+void main() {
+  vec3 world = uCenter + vec3(aPos.x * uSize, 0.0, aPos.y * uSize);
+  vUv = aPos * 2.0;
+  gl_Position = uViewProj * vec4(world, 1.0);
+}`;
+
+const HL_FS = `#version 300 es
+precision highp float;
+in vec2 vUv;
+uniform vec4 uColor;
+uniform float uShape;
+uniform float uTime;
+out vec4 outColor;
+void main() {
+  vec2 p = vUv;
+  float alpha = 0.0;
+  if (uShape < 0.5) {
+    float r = length(p);
+    float core = 1.0 - smoothstep(0.22, 0.30, r);
+    float glow = exp(-r * r * 4.5) * 0.34;
+    alpha = max(core, glow);
+  } else if (uShape < 1.5) {
+    float r = length(p);
+    float ring = smoothstep(0.44, 0.48, r) * (1.0 - smoothstep(0.50, 0.56, r));
+    float d = (r - 0.50) * 5.0;
+    float glow = exp(-d * d) * 0.28;
+    alpha = max(ring, glow);
+  } else {
+    vec2 a = abs(p);
+    float edge = max(a.x, a.y);
+    float frame = smoothstep(0.84, 0.89, edge) * (1.0 - smoothstep(0.95, 1.0, edge));
+    float g = (edge - 0.88) * 7.0;
+    float glow = exp(-g * g) * 0.24;
+    alpha = max(frame, glow);
+  }
+  float pulse = 0.88 + 0.12 * sin(uTime * 4.2);
+  if (alpha <= 0.001) discard;
+  outColor = vec4(uColor.rgb, uColor.a * alpha * pulse);
+}`;
+
 function compile(type, source) {
   const shader = gl.createShader(type);
   gl.shaderSource(shader, source);
@@ -354,16 +401,19 @@ let bgProgram;
 let objProgram;
 let groundProgram;
 let depthProgram;
+let hlProgram;
 let bgU;
 let objU;
 let groundU;
 let depthU;
+let hlU;
 
 try {
   bgProgram = makeProgram(BG_VS, BG_FS);
   objProgram = makeProgram(OBJ_VS, OBJ_FS);
   groundProgram = makeProgram(GROUND_VS, GROUND_FS);
   depthProgram = makeProgram(DEPTH_VS, DEPTH_FS);
+  hlProgram = makeProgram(HL_VS, HL_FS);
   bgU = uniforms(bgProgram, ['uAspect']);
   objU = uniforms(objProgram, [
     'uViewProj', 'uModel', 'uNormalMat', 'uCamPos',
@@ -372,6 +422,7 @@ try {
   ]);
   groundU = uniforms(groundProgram, ['uViewProj', 'uCamPos', 'uKeyDir', 'uLightVP', 'uShadowMap', 'uBases', 'uBoardMode']);
   depthU = uniforms(depthProgram, ['uLightVP', 'uModel']);
+  hlU = uniforms(hlProgram, ['uViewProj', 'uCenter', 'uSize', 'uColor', 'uShape', 'uTime']);
 } catch (err) {
   console.error(err);
   fatal('Eroare la compilarea shader-elor:\n' + (err && err.message ? err.message : err));
@@ -476,13 +527,28 @@ const LIGHT_CENTER = [0, 2.1, 0];
 const SHADOW_SIZE = 2048;
 
 let groundVao = null;
+let highlightVao = null;
 let skyVao = null;
 let shadowTex = null;
 let shadowFbo = null;
 let pieceMeshes = [];
+let piecePick = [];
 let boardMesh = null;
 let boardTop = 0.32;
 let boardSquare = 2.15;
+
+let wasm = null;
+let gameStatePtr = 0;
+let boardBufPtr = 0;
+let movesBufPtr = 0;
+const cells = new Uint8Array(64);
+let selectedSq = -1;
+let targetSquares = [];
+let gameSide = 0;
+let gameStatus = 0;
+let inCheck = false;
+
+const CELL_EMPTY = 255;
 
 const PIECES = [
   { kind: 0, name: 'Regele', baseR: 1.00, height: 4.20 },
@@ -499,6 +565,8 @@ const BOARD_PIECE_SCALE = 0.78;
 const titleEl = document.getElementById('pieceTitle');
 const ledeEl = document.getElementById('pieceLede');
 const themeGroup = document.getElementById('themeGroup');
+const resetBtn = document.getElementById('resetBtn');
+const statusEl = document.getElementById('status');
 const pieceButtons = Array.from(document.querySelectorAll('.pieces [data-kind]'));
 const IDENTITY4 = new Float32Array([
   1, 0, 0, 0,
@@ -546,6 +614,21 @@ function createGround() {
   gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0);
   gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 12, 0);
+  gl.bindVertexArray(null);
+}
+
+function createHighlight() {
+  const data = new Float32Array([
+    -0.5, -0.5, 0.5, -0.5, 0.5, 0.5,
+    -0.5, -0.5, 0.5, 0.5, -0.5, 0.5,
+  ]);
+  highlightVao = gl.createVertexArray();
+  gl.bindVertexArray(highlightVao);
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 8, 0);
   gl.bindVertexArray(null);
 }
 
@@ -611,6 +694,9 @@ const view = {
   theme: 0,
   dragging: false,
   pointerId: null,
+  pointerType: 'mouse',
+  downX: 0,
+  downY: 0,
   lastX: 0,
   lastY: 0,
   lastInteract: -1e9,
@@ -666,14 +752,16 @@ function cameraForMode(snap) {
 function selectPiece(mode, kind) {
   view.mode = mode;
   if (mode === 'single') view.kind = kind;
+  clearSelection();
   const activeKind = mode === 'all' ? 'all' : mode === 'board' ? 'board' : String(kind);
   for (const button of pieceButtons) {
     button.classList.toggle('active', button.dataset.kind === activeKind);
   }
   themeGroup.hidden = mode === 'board';
+  resetBtn.hidden = mode !== 'board';
   if (mode === 'board') {
     titleEl.textContent = 'Tabla de șah';
-    ledeEl.textContent = 'Tabla 8×8 cu setul complet: 32 de piese și tabla, generate procedural în Blood, randate în timp real cu WebGL2.';
+    ledeEl.textContent = 'Click pe o piesă pentru a-i vedea mutările legale, apoi click pe o casetă luminată pentru a muta.';
   } else if (mode === 'all') {
     titleEl.textContent = 'Piesele';
     ledeEl.textContent = 'Setul complet: șase piese de șah generate procedural în Blood, randate în timp real cu WebGL2.';
@@ -690,24 +778,22 @@ function boardItems() {
   const sq = boardSquare;
   const yawW = Math.PI / 2;
   const yawB = -Math.PI / 2;
-  for (let file = 0; file < 8; file++) {
-    const x = (file - 3.5) * sq;
-    const backKind = BACK_RANK[file];
+  for (let s = 0; s < 64; s++) {
+    const code = cells[s];
+    if (code === CELL_EMPTY) continue;
+    const kind = code & 7;
+    const color = (code & 8) !== 0 ? 1 : 0;
+    const file = s % 8;
+    const rank = (s - file) / 8;
     items.push({
-      kind: backKind, x, y: boardTop, z: 3.5 * sq, yaw: yawW, theme: 0,
-      scale: BOARD_PIECE_SCALE, baseR: PIECES[backKind].baseR * BOARD_PIECE_SCALE,
-    });
-    items.push({
-      kind: 5, x, y: boardTop, z: 2.5 * sq, yaw: yawW, theme: 0,
-      scale: BOARD_PIECE_SCALE, baseR: PIECES[5].baseR * BOARD_PIECE_SCALE,
-    });
-    items.push({
-      kind: 5, x, y: boardTop, z: -2.5 * sq, yaw: yawB, theme: 1,
-      scale: BOARD_PIECE_SCALE, baseR: PIECES[5].baseR * BOARD_PIECE_SCALE,
-    });
-    items.push({
-      kind: backKind, x, y: boardTop, z: -3.5 * sq, yaw: yawB, theme: 1,
-      scale: BOARD_PIECE_SCALE, baseR: PIECES[backKind].baseR * BOARD_PIECE_SCALE,
+      kind, sq: s,
+      x: (file - 3.5) * sq,
+      y: boardTop,
+      z: (rank - 3.5) * sq,
+      yaw: color === 0 ? yawW : yawB,
+      theme: color,
+      scale: BOARD_PIECE_SCALE,
+      baseR: PIECES[kind].baseR * BOARD_PIECE_SCALE,
     });
   }
   return items;
@@ -745,6 +831,254 @@ function currentItems(aspect) {
   });
 }
 
+function syncBoard() {
+  if (!wasm) return;
+  wasm.game_board(gameStatePtr, 1, boardBufPtr, 64);
+  cells.set(new Uint8Array(wasm.memory.buffer, boardBufPtr, 64));
+}
+
+function refreshGameInfo() {
+  gameSide = wasm.game_side(gameStatePtr, 1) >>> 0;
+  gameStatus = wasm.game_status(gameStatePtr, 1) >>> 0;
+  inCheck = (wasm.game_check(gameStatePtr, 1) >>> 0) !== 0;
+}
+
+function updateStatus() {
+  refreshGameInfo();
+  let text = gameSide === 0 ? 'Alb la mutare' : 'Negru la mutare';
+  let state = '';
+  if (gameStatus === 1) {
+    text = 'Mat — câștigă albul';
+    state = 'over';
+  } else if (gameStatus === 2) {
+    text = 'Mat — câștigă negrul';
+    state = 'over';
+  } else if (gameStatus === 3) {
+    text = 'Remiză — rege blocat';
+    state = 'over';
+  } else if (inCheck) {
+    text = gameSide === 0 ? 'Albul este în șah' : 'Negrul este în șah';
+    state = 'check';
+  }
+  statusEl.textContent = text;
+  statusEl.classList.toggle('check', state === 'check');
+  statusEl.classList.toggle('over', state === 'over');
+}
+
+function clearSelection() {
+  selectedSq = -1;
+  targetSquares = [];
+}
+
+function selectSquare(s) {
+  selectedSq = s;
+  targetSquares = [];
+  const n = wasm.game_moves(gameStatePtr, 1, s, movesBufPtr, 64) >>> 0;
+  const mv = new Uint8Array(wasm.memory.buffer, movesBufPtr, n);
+  const fromCode = cells[s];
+  const fromKind = fromCode & 7;
+  const fromFile = s % 8;
+  for (let i = 0; i < n; i++) {
+    const to = mv[i];
+    const toCode = cells[to];
+    let capture = toCode !== CELL_EMPTY && (toCode & 8) !== (fromCode & 8);
+    if (!capture && fromKind === 5 && to % 8 !== fromFile && toCode === CELL_EMPTY) capture = true;
+    targetSquares.push({ sq: to, capture });
+  }
+  view.lastInteract = performance.now();
+}
+
+function resetGame() {
+  if (!wasm) return;
+  wasm.game_reset(gameStatePtr, 1);
+  clearSelection();
+  syncBoard();
+  updateStatus();
+  view.lastInteract = performance.now();
+}
+
+function screenRay(clientX, clientY) {
+  const rect = canvas.getBoundingClientRect();
+  const ndcX = ((clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
+  const ndcY = 1 - ((clientY - rect.top) / Math.max(1, rect.height)) * 2;
+  const aspect = rect.width / Math.max(1, rect.height);
+  const target = [view.targetX, view.targetY, view.targetZ];
+  const cosE = Math.cos(view.elevation);
+  const eye = [
+    target[0] + Math.sin(view.azimuth) * cosE * view.distance,
+    target[1] + Math.sin(view.elevation) * view.distance,
+    target[2] + Math.cos(view.azimuth) * cosE * view.distance,
+  ];
+  const forward = norm3([target[0] - eye[0], target[1] - eye[1], target[2] - eye[2]]);
+  const right = norm3([-forward[2], 0, forward[0]]);
+  const up = [
+    right[1] * forward[2] - right[2] * forward[1],
+    right[2] * forward[0] - right[0] * forward[2],
+    right[0] * forward[1] - right[1] * forward[0],
+  ];
+  const tanHalf = Math.tan((32 * Math.PI) / 360);
+  const sx = ndcX * aspect * tanHalf;
+  const sy = ndcY * tanHalf;
+  const dir = norm3([
+    forward[0] + right[0] * sx + up[0] * sy,
+    forward[1] + right[1] * sx + up[1] * sy,
+    forward[2] + right[2] * sx + up[2] * sy,
+  ]);
+  return { ox: eye[0], oy: eye[1], oz: eye[2], dx: dir[0], dy: dir[1], dz: dir[2] };
+}
+
+function rayCylinder(ray, cx, cz, radius, y0, y1) {
+  const ox = ray.ox - cx;
+  const oz = ray.oz - cz;
+  const a = ray.dx * ray.dx + ray.dz * ray.dz;
+  const b = 2 * (ox * ray.dx + oz * ray.dz);
+  const c = ox * ox + oz * oz - radius * radius;
+  let tSideMin = -Infinity;
+  let tSideMax = Infinity;
+  if (a > 1e-9) {
+    const disc = b * b - 4 * a * c;
+    if (disc < 0) return -1;
+    const root = Math.sqrt(disc);
+    tSideMin = (-b - root) / (2 * a);
+    tSideMax = (-b + root) / (2 * a);
+  } else if (c > 0) {
+    return -1;
+  }
+  let tYMin = -Infinity;
+  let tYMax = Infinity;
+  if (Math.abs(ray.dy) > 1e-9) {
+    const t1 = (y0 - ray.oy) / ray.dy;
+    const t2 = (y1 - ray.oy) / ray.dy;
+    tYMin = Math.min(t1, t2);
+    tYMax = Math.max(t1, t2);
+  } else if (ray.oy < y0 || ray.oy > y1) {
+    return -1;
+  }
+  const lo = Math.max(tSideMin, tYMin);
+  const hi = Math.min(tSideMax, tYMax);
+  if (lo > hi || hi < 0) return -1;
+  return Math.max(lo, 0);
+}
+
+function rayMeshT(ox, oy, oz, dx, dy, dz, vertices, indices) {
+  let best = Infinity;
+  for (let i = 0; i < indices.length; i += 3) {
+    const ia = indices[i] * 8;
+    const ib = indices[i + 1] * 8;
+    const ic = indices[i + 2] * 8;
+    const ax = vertices[ia], ay = vertices[ia + 1], az = vertices[ia + 2];
+    const e1x = vertices[ib] - ax;
+    const e1y = vertices[ib + 1] - ay;
+    const e1z = vertices[ib + 2] - az;
+    const e2x = vertices[ic] - ax;
+    const e2y = vertices[ic + 1] - ay;
+    const e2z = vertices[ic + 2] - az;
+    const px = dy * e2z - dz * e2y;
+    const py = dz * e2x - dx * e2z;
+    const pz = dx * e2y - dy * e2x;
+    const det = e1x * px + e1y * py + e1z * pz;
+    if (det > -1e-9 && det < 1e-9) continue;
+    const inv = 1 / det;
+    const tx = ox - ax, ty = oy - ay, tz = oz - az;
+    const u = (tx * px + ty * py + tz * pz) * inv;
+    if (u < 0 || u > 1) continue;
+    const qx = ty * e1z - tz * e1y;
+    const qy = tz * e1x - tx * e1z;
+    const qz = tx * e1y - ty * e1x;
+    const v = (dx * qx + dy * qy + dz * qz) * inv;
+    if (v < 0 || u + v > 1) continue;
+    const t = (e2x * qx + e2y * qy + e2z * qz) * inv;
+    if (t > 1e-4 && t < best) best = t;
+  }
+  return best;
+}
+
+function pickSquare(clientX, clientY) {
+  const ray = screenRay(clientX, clientY);
+  let bestT = Infinity;
+  let bestSq = -1;
+  for (let s = 0; s < 64; s++) {
+    const code = cells[s];
+    if (code === CELL_EMPTY) continue;
+    const kind = code & 7;
+    const color = (code & 8) !== 0 ? 1 : 0;
+    const file = s % 8;
+    const rank = (s - file) / 8;
+    const cx = (file - 3.5) * boardSquare;
+    const cz = (rank - 3.5) * boardSquare;
+    const radius = PIECES[kind].baseR * BOARD_PIECE_SCALE * 1.08;
+    const top = boardTop + PIECES[kind].height * BOARD_PIECE_SCALE;
+    if (rayCylinder(ray, cx, cz, radius, boardTop, top) < 0) continue;
+    const geom = piecePick[kind];
+    if (!geom) continue;
+    const yaw = color === 0 ? Math.PI / 2 : -Math.PI / 2;
+    const c = Math.cos(yaw);
+    const sn = Math.sin(yaw);
+    const wx = ray.ox - cx;
+    const wy = ray.oy - boardTop;
+    const wz = ray.oz - cz;
+    const lox = (c * wx - sn * wz) / BOARD_PIECE_SCALE;
+    const loy = wy / BOARD_PIECE_SCALE;
+    const loz = (sn * wx + c * wz) / BOARD_PIECE_SCALE;
+    const ldx = (c * ray.dx - sn * ray.dz) / BOARD_PIECE_SCALE;
+    const ldy = ray.dy / BOARD_PIECE_SCALE;
+    const ldz = (sn * ray.dx + c * ray.dz) / BOARD_PIECE_SCALE;
+    const t = rayMeshT(lox, loy, loz, ldx, ldy, ldz, geom.vertices, geom.indices);
+    if (t < bestT) {
+      bestT = t;
+      bestSq = s;
+    }
+  }
+  if (bestSq >= 0) return bestSq;
+  if (Math.abs(ray.dy) < 1e-6) return -1;
+  const t = (boardTop - ray.oy) / ray.dy;
+  if (t <= 0) return -1;
+  const hx = ray.ox + ray.dx * t;
+  const hz = ray.oz + ray.dz * t;
+  const half = boardSquare * 4;
+  const file = Math.floor((hx + half) / boardSquare);
+  const rank = Math.floor((hz + half) / boardSquare);
+  if (file < 0 || file > 7 || rank < 0 || rank > 7) return -1;
+  return rank * 8 + file;
+}
+
+function onBoardClick(clientX, clientY) {
+  if (view.mode !== 'board' || !wasm) return;
+  const s = pickSquare(clientX, clientY);
+  view.lastInteract = performance.now();
+  if (s < 0) {
+    clearSelection();
+    return;
+  }
+  if (selectedSq >= 0) {
+    if (s === selectedSq) {
+      clearSelection();
+      return;
+    }
+    for (const target of targetSquares) {
+      if (target.sq === s) {
+        const moved = wasm.game_move(gameStatePtr, 1, selectedSq, s) >>> 0;
+        clearSelection();
+        if (moved) {
+          syncBoard();
+          updateStatus();
+        }
+        return;
+      }
+    }
+  }
+  if (gameStatus !== 0) {
+    clearSelection();
+    return;
+  }
+  const code = cells[s];
+  if (code !== CELL_EMPTY && ((code & 8) !== 0 ? 1 : 0) === gameSide) {
+    selectSquare(s);
+  } else {
+    clearSelection();
+  }
+}
+
 for (const button of pieceButtons) {
   button.addEventListener('click', () => {
     const raw = button.dataset.kind;
@@ -754,19 +1088,31 @@ for (const button of pieceButtons) {
   });
 }
 
+resetBtn.addEventListener('click', resetGame);
+
 canvas.addEventListener('pointerdown', (e) => {
   if (e.pointerType === 'mouse' && e.button !== 0) return;
-  view.dragging = true;
+  view.dragging = false;
   view.pointerId = e.pointerId;
+  view.pointerType = e.pointerType;
+  view.downX = e.clientX;
+  view.downY = e.clientY;
   view.lastX = e.clientX;
   view.lastY = e.clientY;
   view.lastInteract = performance.now();
-  canvas.classList.add('dragging');
   try { canvas.setPointerCapture(e.pointerId); } catch {}
 });
 
 canvas.addEventListener('pointermove', (e) => {
-  if (!view.dragging || e.pointerId !== view.pointerId) return;
+  if (e.pointerId !== view.pointerId) return;
+  if (!view.dragging) {
+    const dx = e.clientX - view.downX;
+    const dy = e.clientY - view.downY;
+    const limit = view.pointerType === 'touch' ? 10 : 5;
+    if (dx * dx + dy * dy <= limit * limit) return;
+    view.dragging = true;
+    canvas.classList.add('dragging');
+  }
   const dx = e.clientX - view.lastX;
   const dy = e.clientY - view.lastY;
   view.lastX = e.clientX;
@@ -782,10 +1128,14 @@ canvas.addEventListener('pointermove', (e) => {
 
 function endDrag(e) {
   if (e.pointerId !== view.pointerId) return;
+  const wasDragging = view.dragging;
   view.dragging = false;
   view.pointerId = null;
   canvas.classList.remove('dragging');
   view.lastInteract = performance.now();
+  if (!wasDragging && e.type === 'pointerup') {
+    onBoardClick(e.clientX, e.clientY);
+  }
 }
 
 canvas.addEventListener('pointerup', endDrag);
@@ -861,9 +1211,43 @@ function drawObjMesh(mesh, model, theme) {
   gl.drawElements(gl.TRIANGLES, mesh.indexCount, gl.UNSIGNED_INT, 0);
 }
 
+function drawHighlights(viewProj, now) {
+  if (view.mode !== 'board' || (selectedSq < 0 && targetSquares.length === 0)) return;
+  const y = boardTop + 0.022;
+  gl.useProgram(hlProgram);
+  gl.uniformMatrix4fv(hlU.uViewProj, false, viewProj);
+  gl.uniform1f(hlU.uTime, now * 0.001);
+  gl.enable(gl.DEPTH_TEST);
+  gl.depthFunc(gl.LEQUAL);
+  gl.depthMask(false);
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  gl.disable(gl.CULL_FACE);
+  gl.bindVertexArray(highlightVao);
+  const drawAt = (s, shape, color, size) => {
+    const file = s % 8;
+    const rank = (s - file) / 8;
+    gl.uniform3f(hlU.uCenter, (file - 3.5) * boardSquare, y, (rank - 3.5) * boardSquare);
+    gl.uniform1f(hlU.uSize, size);
+    gl.uniform4f(hlU.uColor, color[0], color[1], color[2], color[3]);
+    gl.uniform1f(hlU.uShape, shape);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+  };
+  if (selectedSq >= 0) drawAt(selectedSq, 2, [1.0, 0.80, 0.42, 0.95], boardSquare * 0.99);
+  for (const target of targetSquares) {
+    if (target.capture) drawAt(target.sq, 1, [1.0, 0.40, 0.26, 0.95], boardSquare);
+    else drawAt(target.sq, 0, [1.0, 0.80, 0.42, 0.88], boardSquare);
+  }
+  gl.depthMask(true);
+  gl.disable(gl.BLEND);
+  gl.enable(gl.CULL_FACE);
+  gl.cullFace(gl.BACK);
+  gl.bindVertexArray(null);
+}
+
 const baseUniform = new Float32Array(6 * 4);
 
-function render() {
+function render(now) {
   const { w, h } = resizeCanvas();
   const aspect = w / h;
 
@@ -989,6 +1373,7 @@ function render() {
   for (const item of scene) {
     drawObjMesh(pieceMeshes[item.kind], item.model, item.theme);
   }
+  drawHighlights(viewProj, now);
 
   gl.bindVertexArray(null);
 }
@@ -1008,7 +1393,7 @@ function frame(now) {
   }
 
   const idle = now - view.lastInteract > 1400;
-  const spinTarget = view.autoSpin && !view.dragging && idle ? 1 : 0;
+  const spinTarget = view.autoSpin && !view.dragging && idle && selectedSq < 0 ? 1 : 0;
   view.spinWeight += (spinTarget - view.spinWeight) * (1 - Math.exp(-dt * 2.2));
   const k = 1 - Math.exp(-dt * 4.2);
   view.azimuth += (view.azimuthTarget - view.azimuth) * k;
@@ -1024,7 +1409,7 @@ function frame(now) {
   view.azimuthTarget += spin;
 
   try {
-    render();
+    render(now);
   } catch (err) {
     console.error(err);
     fatal('Eroare la randare: ' + (err && err.message ? err.message : err));
@@ -1037,7 +1422,7 @@ async function boot() {
   if (!res.ok) fatal('Nu pot încărca piece.wasm (HTTP ' + res.status + ').\nRulează pagina printr-un server local.');
   const bytes = await res.arrayBuffer();
   const { instance } = await WebAssembly.instantiate(bytes, {});
-  const wasm = instance.exports;
+  wasm = instance.exports;
   if (wasm.__wasm_call_ctors) wasm.__wasm_call_ctors();
 
   const maxV = wasm.piece_max_vertices() >>> 0;
@@ -1047,13 +1432,22 @@ async function boot() {
   const iPtr = wasm.blood_alloc(maxI * 4, 16) >>> 0;
   if (!vPtr || !iPtr) fatal('Alocarea memoriei Wasm a eșuat.');
 
+  const gameSize = wasm.game_size() >>> 0;
+  gameStatePtr = wasm.blood_alloc(gameSize, 16) >>> 0;
+  boardBufPtr = wasm.blood_alloc(64, 16) >>> 0;
+  movesBufPtr = wasm.blood_alloc(64, 16) >>> 0;
+  if (!gameStatePtr || !boardBufPtr || !movesBufPtr) fatal('Alocarea stării de joc a eșuat.');
+  wasm.game_reset(gameStatePtr, 1);
+
   boardTop = wasm.board_top();
   boardSquare = wasm.board_square();
 
   createShadowMap();
   createGround();
+  createHighlight();
   skyVao = gl.createVertexArray();
   pieceMeshes = [];
+  piecePick = [];
   for (let kind = 0; kind < 6; kind++) {
     const packed = wasm.piece_build(kind, vPtr, vFloats, iPtr, maxI);
     const vCount = Number(packed >> 32n);
@@ -1062,6 +1456,7 @@ async function boot() {
     const vertices = new Float32Array(wasm.memory.buffer, vPtr, vCount * 8).slice();
     const indices = new Uint32Array(wasm.memory.buffer, iPtr, iCount).slice();
     pieceMeshes.push(createPieceGeometry(vertices, indices));
+    piecePick.push({ vertices, indices });
   }
 
   const boardPacked = wasm.board_build(vPtr, vFloats, iPtr, maxI);
@@ -1074,6 +1469,8 @@ async function boot() {
 
   lastPortrait = isPortrait();
   selectPiece('board', 0);
+  syncBoard();
+  updateStatus();
   view.distance = view.distanceTarget;
   view.elevation = view.elevationTarget;
   view.azimuth = view.azimuthTarget;
@@ -1085,7 +1482,7 @@ async function boot() {
   gl.enable(gl.DEPTH_TEST);
   gl.depthFunc(gl.LEQUAL);
   lastTime = performance.now();
-  render();
+  render(lastTime);
   loadingEl.classList.add('done');
   requestAnimationFrame(frame);
 }

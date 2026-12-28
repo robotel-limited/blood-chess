@@ -14,7 +14,7 @@
 <header class="brand">
   <p class="eyebrow">Blood Chess <span>·</span> studiu 3D</p>
   <h1 id="pieceTitle">Tabla de șah</h1>
-  <p class="lede" id="pieceLede">Tabla 8×8 cu setul complet: 32 de piese și tabla, generate procedural în Blood, randate în timp real cu WebGL2.</p>
+  <p class="lede" id="pieceLede">Click pe o piesă pentru a-i vedea mutările legale, apoi click pe o casetă luminată pentru a muta.</p>
   <nav class="pieces" aria-label="Alege vederea">
     <button type="button" data-kind="board" class="active">Tabla de șah</button>
     <button type="button" data-kind="all">Toate piesele</button>
@@ -32,13 +32,16 @@
     <button type="button" data-theme="ivory" class="active">Fildeș</button>
     <button type="button" data-theme="ebony">Abanos</button>
   </div>
+  <button type="button" id="resetBtn" class="toggle">Joc nou</button>
   <button type="button" id="spinBtn" class="toggle active" aria-pressed="true">
     <span class="dot"></span>Rotire
   </button>
 </div>
 
+<div class="status" id="status" aria-live="polite">Alb la mutare</div>
+
 <footer class="hint">
-  <span>trage pentru rotire</span><span class="sep">·</span><span>scroll pentru zoom</span>
+  <span>click pe o piesă</span><span class="sep">·</span><span>trage pentru rotire</span><span class="sep">·</span><span>scroll pentru zoom</span>
 </footer>
 
 <div id="loading" class="loading"><span>se așează piesele pe tablă…</span></div>

@@ -214,6 +214,37 @@ h1 {
 
 .hint .sep { color: rgba(216, 179, 106, 0.5); }
 
+.status {
+  position: fixed;
+  right: clamp(18px, 3.2vw, 48px);
+  bottom: clamp(16px, 3vw, 32px);
+  padding: 9px 15px;
+  border-radius: 999px;
+  border: 1px solid var(--gold-soft);
+  background: rgba(8, 10, 16, 0.55);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  font: 600 10px/1 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #f0e3c4;
+  pointer-events: none;
+  user-select: none;
+  white-space: nowrap;
+  transition: color 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.status.check {
+  color: #ff9b7a;
+  border-color: rgba(255, 120, 86, 0.5);
+}
+
+.status.over {
+  color: #ffe0ad;
+  border-color: rgba(216, 179, 106, 0.7);
+  box-shadow: 0 0 24px rgba(216, 179, 106, 0.22);
+}
+
 .loading {
   position: fixed;
   inset: 0;
@@ -291,4 +322,13 @@ h1 {
   }
   .hint { bottom: 16px; font-size: 9px; letter-spacing: 0.16em; }
   .hint span:first-child, .hint .sep { display: none; }
+  .status {
+    top: 64px;
+    right: auto;
+    bottom: auto;
+    left: 18px;
+    padding: 7px 10px;
+    font-size: 9px;
+    letter-spacing: 0.12em;
+  }
 }

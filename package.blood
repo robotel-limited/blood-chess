@@ -1,1 +1,1 @@
-Package { name: "bloodchess", ffi: Ffi { symbols: ["piece_*", "board_*"] } }
+Package { name: "bloodchess", ffi: Ffi { symbols: ["piece_*", "board_*", "game_*"] } }
