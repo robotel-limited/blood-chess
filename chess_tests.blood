@@ -181,7 +181,7 @@ test "alpha-beta finds mate in one deterministically" {
 test "computer picks legal deterministic moves at every level" {
     let g = initial_game()
     for level in 1..=3u64 {
-        let states = Vec.filled<Game>(1u64, g)
+        let states = Vec.filled<Match>(1u64, match_from(g))
         let mv = wasm_game_ai(mut states.slice_mut(0u64, 1u64), level.to_u32())
         assert mv != NO_MOVE
         assert is_legal(g, move_from(mv), move_to(mv))
@@ -193,8 +193,79 @@ test "computer picks legal deterministic moves at every level" {
     assert first == second
 }
 
+test "threefold repetition ends the game as a draw" {
+    let m = match_from(initial_game())
+    let g1 = make_sq(7u64, 6u64)
+    let f3 = make_sq(5u64, 5u64)
+    let g8 = make_sq(0u64, 6u64)
+    let f6 = make_sq(2u64, 5u64)
+    m = apply_match_move(m, g1, f3)
+    m = apply_match_move(m, g8, f6)
+    m = apply_match_move(m, f3, g1)
+    m = apply_match_move(m, f6, g8)
+    assert repetition_count(m) == 2u64
+    assert m.game.status == STATUS_PLAYING
+    m = apply_match_move(m, g1, f3)
+    m = apply_match_move(m, g8, f6)
+    m = apply_match_move(m, f3, g1)
+    m = apply_match_move(m, f6, g8)
+    assert repetition_count(m) == 3u64
+    assert m.game.status == STATUS_DRAW_REPETITION
+}
+
+test "fifty move rule triggers and pawn moves reset the clock" {
+    let g = empty_game()
+    place(mut g, make_sq(7u64, 4u64), KIND_KING, SIDE_WHITE)
+    place(mut g, make_sq(0u64, 4u64), KIND_KING, SIDE_BLACK)
+    place(mut g, make_sq(7u64, 0u64), KIND_ROOK, SIDE_WHITE)
+    let m = match_from(g)
+    m.halfmove = 99u16
+    let drew = apply_match_move(m, make_sq(7u64, 0u64), make_sq(6u64, 0u64))
+    assert drew.halfmove == 100u16
+    assert drew.game.status == STATUS_DRAW_FIFTY
+
+    let g2 = empty_game()
+    place(mut g2, make_sq(7u64, 4u64), KIND_KING, SIDE_WHITE)
+    place(mut g2, make_sq(0u64, 4u64), KIND_KING, SIDE_BLACK)
+    place(mut g2, make_sq(6u64, 4u64), KIND_PAWN, SIDE_WHITE)
+    let m2 = match_from(g2)
+    m2.halfmove = 99u16
+    let moved = apply_match_move(m2, make_sq(6u64, 4u64), make_sq(4u64, 4u64))
+    assert moved.halfmove == 0u16
+    assert moved.game.status == STATUS_PLAYING
+}
+
+test "insufficient material draws when no side can mate" {
+    let kings = empty_game()
+    place(mut kings, make_sq(7u64, 4u64), KIND_KING, SIDE_WHITE)
+    place(mut kings, make_sq(0u64, 4u64), KIND_KING, SIDE_BLACK)
+    assert insufficient_material(kings)
+
+    let same_bishops = empty_game()
+    place(mut same_bishops, make_sq(7u64, 4u64), KIND_KING, SIDE_WHITE)
+    place(mut same_bishops, make_sq(0u64, 4u64), KIND_KING, SIDE_BLACK)
+    place(mut same_bishops, make_sq(7u64, 2u64), KIND_BISHOP, SIDE_WHITE)
+    place(mut same_bishops, make_sq(0u64, 1u64), KIND_BISHOP, SIDE_BLACK)
+    assert insufficient_material(same_bishops)
+
+    let opposite_bishops = empty_game()
+    place(mut opposite_bishops, make_sq(7u64, 4u64), KIND_KING, SIDE_WHITE)
+    place(mut opposite_bishops, make_sq(0u64, 4u64), KIND_KING, SIDE_BLACK)
+    place(mut opposite_bishops, make_sq(7u64, 2u64), KIND_BISHOP, SIDE_WHITE)
+    place(mut opposite_bishops, make_sq(0u64, 2u64), KIND_BISHOP, SIDE_BLACK)
+    assert !insufficient_material(opposite_bishops)
+
+    let g = empty_game()
+    place(mut g, make_sq(7u64, 7u64), KIND_KING, SIDE_WHITE)
+    place(mut g, make_sq(0u64, 0u64), KIND_KING, SIDE_BLACK)
+    place(mut g, make_sq(7u64, 1u64), KIND_KNIGHT, SIDE_WHITE)
+    place(mut g, make_sq(5u64, 2u64), KIND_BISHOP, SIDE_BLACK)
+    let m = apply_match_move(match_from(g), make_sq(7u64, 1u64), make_sq(5u64, 2u64))
+    assert m.game.status == STATUS_DRAW_MATERIAL
+}
+
 test "wasm game exports reset, list and play a move" {
-    let states = Vec.filled<Game>(1u64, empty_game())
+    let states = Vec.filled<Match>(1u64, match_from(empty_game()))
     wasm_game_reset(mut states.slice_mut(0u64, 1u64))
     assert wasm_game_side(states.slice(0u64, 1u64)) == SIDE_WHITE.to_u32()
     let out = Vec.filled<u8>(64u64, 0u8)

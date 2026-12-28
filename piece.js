@@ -871,6 +871,15 @@ function updateStatus() {
   } else if (gameStatus === 3) {
     text = 'Remiză — rege blocat';
     state = 'over';
+  } else if (gameStatus === 4) {
+    text = 'Remiză — repetiție de 3 ori';
+    state = 'over';
+  } else if (gameStatus === 5) {
+    text = 'Remiză — 50 de mutări';
+    state = 'over';
+  } else if (gameStatus === 6) {
+    text = 'Remiză — material insuficient';
+    state = 'over';
   } else if (aiThinking && gameSide === AI_SIDE) {
     text = 'Calculatorul gândește…';
     state = 'thinking';
