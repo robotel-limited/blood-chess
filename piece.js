@@ -805,11 +805,14 @@ function selectPiece(mode, kind) {
   view.lastInteract = performance.now();
 }
 
+function boardPieceYaw(color, kind) {
+  const base = color === 0 ? Math.PI / 2 : -Math.PI / 2;
+  return kind === 0 ? base + Math.PI / 2 : base;
+}
+
 function boardItems(now) {
   const items = [];
   const sq = boardSquare;
-  const yawW = Math.PI / 2;
-  const yawB = -Math.PI / 2;
   const anim = animState(now);
   for (let s = 0; s < 64; s++) {
     const code = cells[s];
@@ -824,7 +827,7 @@ function boardItems(now) {
       x: (file - 3.5) * sq,
       y: boardTop,
       z: (rank - 3.5) * sq,
-      yaw: color === 0 ? yawW : yawB,
+      yaw: boardPieceYaw(color, kind),
       theme: color,
       scale: BOARD_PIECE_SCALE,
       baseR: PIECES[kind].baseR * BOARD_PIECE_SCALE,
@@ -846,7 +849,7 @@ function boardItems(now) {
         x: x0 + (x1 - x0) * anim.t,
         y: boardTop + anim.lift,
         z: z0 + (z1 - z0) * anim.t,
-        yaw: m.color === 0 ? yawW : yawB,
+        yaw: boardPieceYaw(m.color, m.kind),
         theme: m.color,
         scale: BOARD_PIECE_SCALE,
         baseR: PIECES[m.kind].baseR * BOARD_PIECE_SCALE,
@@ -1286,7 +1289,7 @@ function pickSquare(clientX, clientY) {
     if (rayCylinder(ray, cx, cz, radius, boardTop, top) < 0) continue;
     const geom = piecePick[kind];
     if (!geom) continue;
-    const yaw = color === 0 ? Math.PI / 2 : -Math.PI / 2;
+    const yaw = boardPieceYaw(color, kind);
     const c = Math.cos(yaw);
     const sn = Math.sin(yaw);
     const wx = ray.ox - cx;
