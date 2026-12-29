@@ -555,7 +555,8 @@ let gameStatus = 0;
 let inCheck = false;
 
 const CELL_EMPTY = 255;
-const AI_SIDE = 1;
+let humanSide = 0;
+let aiSide = 1;
 let aiLevel = 2;
 let aiTimer = null;
 let aiThinking = false;
@@ -584,6 +585,8 @@ const BOARD_PIECE_SCALE = 0.78;
 const titleEl = document.getElementById('pieceTitle');
 const ledeEl = document.getElementById('pieceLede');
 const themeGroup = document.getElementById('themeGroup');
+const sideGroup = document.getElementById('sideGroup');
+const sideButtons = Array.from(sideGroup.querySelectorAll('[data-side]'));
 const levelWrap = document.getElementById('levelWrap');
 const levelSelect = document.getElementById('levelSelect');
 const undoBtn = document.getElementById('undoBtn');
@@ -732,13 +735,14 @@ function cameraForMode(snap) {
   if (view.mode === 'board') {
     const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight);
     const fit = 10.6 / (Math.tan((32 * Math.PI) / 360) * Math.max(aspect, 0.30));
+    const flip = humanSide === 1 ? -1 : 1;
     cfg = {
-      x: -0.55,
+      x: -0.55 * flip,
       y: 0.9,
-      z: 0.9,
+      z: 0.9 * flip,
       dist: Math.max(31.2, fit),
       elev: 0.785398,
-      az: 0.0,
+      az: humanSide === 1 ? Math.PI : 0.0,
     };
   } else if (view.mode === 'single') {
     const p = PIECES[view.kind];
@@ -781,6 +785,7 @@ function selectPiece(mode, kind) {
     button.classList.toggle('active', button.dataset.kind === activeKind);
   }
   themeGroup.hidden = mode === 'board';
+  sideGroup.hidden = mode !== 'board';
   levelWrap.hidden = mode !== 'board';
   undoBtn.hidden = mode !== 'board';
   resetBtn.hidden = mode !== 'board';
@@ -1020,9 +1025,11 @@ function refreshGameInfo() {
 
 function updateBoardLede() {
   if (view.mode !== 'board') return;
+  const humanName = humanSide === 0 ? 'albul' : 'negrul';
+  const aiName = humanSide === 0 ? 'negrul' : 'albul';
   ledeEl.textContent = aiLevel > 0
-    ? 'Joci cu albul; calculatorul mută negrul. Click pe o piesă pentru mutările legale, apoi pe o casetă luminată.'
-    : 'Click pe o piesă pentru a-i vedea mutările legale, apoi click pe o casetă luminată pentru a muta.';
+    ? `Joci cu ${humanName}; calculatorul mută ${aiName}. Click pe o piesă pentru mutările legale, apoi pe o casetă luminată.`
+    : `Joci cu ${humanName}. Click pe o piesă pentru a-i vedea mutările legale, apoi click pe o casetă luminată pentru a muta.`;
 }
 
 function updateStatus() {
@@ -1050,7 +1057,7 @@ function updateStatus() {
   } else if (gameStatus === 6) {
     text = 'Remiză — material insuficient';
     state = 'over';
-  } else if (aiThinking && gameSide === AI_SIDE) {
+  } else if (aiThinking && gameSide === aiSide) {
     text = 'Calculatorul gândește…';
     state = 'thinking';
   } else if (inCheck) {
@@ -1077,7 +1084,7 @@ function maybeScheduleAi() {
     aiTimer = null;
   }
   if (moveAnim) return;
-  const active = view.mode === 'board' && aiLevel > 0 && gameStatus === 0 && gameSide === AI_SIDE;
+  const active = view.mode === 'board' && aiLevel > 0 && gameStatus === 0 && gameSide === aiSide;
   if (!active) {
     if (aiThinking) {
       aiThinking = false;
@@ -1089,7 +1096,7 @@ function maybeScheduleAi() {
   updateStatus();
   aiTimer = setTimeout(() => {
     aiTimer = null;
-    if (!wasm || moveAnim || view.mode !== 'board' || aiLevel <= 0 || gameStatus !== 0 || gameSide !== AI_SIDE) {
+    if (!wasm || moveAnim || view.mode !== 'board' || aiLevel <= 0 || gameStatus !== 0 || gameSide !== aiSide) {
       aiThinking = false;
       if (wasm) updateStatus();
       return;
@@ -1312,7 +1319,7 @@ function pickSquare(clientX, clientY) {
 
 function onBoardClick(clientX, clientY) {
   if (view.mode !== 'board' || !wasm || moveAnim) return;
-  if (aiLevel > 0 && gameSide === AI_SIDE) return;
+  if (aiLevel > 0 && gameSide === aiSide) return;
   const s = pickSquare(clientX, clientY);
   view.lastInteract = performance.now();
   if (s < 0) {
@@ -1388,6 +1395,20 @@ levelSelect.addEventListener('change', () => {
   maybeScheduleAi();
   view.lastInteract = performance.now();
 });
+
+for (const button of sideButtons) {
+  button.addEventListener('click', () => {
+    const side = button.dataset.side === '1' ? 1 : 0;
+    if (side === humanSide) return;
+    humanSide = side;
+    aiSide = side === 0 ? 1 : 0;
+    for (const other of sideButtons) other.classList.toggle('active', other === button);
+    cameraForMode(true);
+    resetGame();
+    updateBoardLede();
+    view.lastInteract = performance.now();
+  });
+}
 
 undoBtn.addEventListener('click', undoLastMove);
 
