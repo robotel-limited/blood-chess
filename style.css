@@ -117,6 +117,56 @@ h1 {
   box-shadow: 0 0 8px rgba(216, 179, 106, 0.85);
 }
 
+.credit {
+  margin: 18px 0 0;
+  font: 500 10px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  letter-spacing: 0.08em;
+  color: rgba(236, 230, 216, 0.42);
+  pointer-events: auto;
+}
+
+.credit a,
+.offered span a {
+  color: rgba(216, 179, 106, 0.9);
+  text-decoration: none;
+  border-bottom: 1px solid rgba(216, 179, 106, 0.28);
+  padding-bottom: 1px;
+  transition: color 0.2s ease, border-color 0.2s ease;
+}
+
+.credit a:hover,
+.offered span a:hover {
+  color: #f0e3c4;
+  border-color: rgba(216, 179, 106, 0.7);
+}
+
+.offered {
+  position: fixed;
+  left: clamp(18px, 3.2vw, 48px);
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 8px);
+  margin: 0;
+  max-width: calc(100vw - 36px);
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font: 500 15px/1.4 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  letter-spacing: 0.06em;
+  color: rgba(236, 230, 216, 0.42);
+  pointer-events: auto;
+  z-index: 2;
+}
+
+.offered-logo {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.offered-logo img {
+  display: block;
+  width: auto;
+  height: 30px;
+}
+
 .controls {
   position: fixed;
   top: clamp(18px, 3vw, 42px);
