@@ -1,0 +1,131 @@
+namespace bloodchess
+
+priv fn move_from(m: u32) -> u64 { (m & 255u32).to_u64() }
+priv fn move_to(m: u32) -> u64 { ((m >> 8u32) & 255u32).to_u64() }
+
+priv fn encode_move(from: u64, to: u64) -> u32 {
+    from.to_u32() | (to.to_u32() << 8u32)
+}
+
+priv fn apply_encoded(g: Game, m: u32) -> Game {
+    apply_raw(g, move_from(m), move_to(m))
+}
+
+priv fn gen_side_moves(g: Game, color: u8, mut out: [u32]) -> u64 {
+    let count = 0u64
+    for from in 0..64u64 {
+        let pc = g.cells[from]
+        if pc == CELL_EMPTY || cell_color(pc) != color { continue }
+        let cand: [u8; 64] = [0u8; 64]
+        let nc = gen_pseudo(g, from, mut cand)
+        for i in 0..nc {
+            let to = cand[i].to_u64()
+            let next = apply_raw(g, from, to)
+            if !in_check(next, color) && count < out.len() {
+                out[count] = encode_move(from, to)
+                count += 1u64
+            }
+        }
+    }
+    count
+}
+
+priv fn is_tactical(g: Game, m: u32) -> bool {
+    let from = move_from(m)
+    let to = move_to(m)
+    if g.cells[to] != CELL_EMPTY { return true }
+    let pc = g.cells[from]
+    if cell_kind(pc) == KIND_PAWN {
+        let r = sq_rank(to)
+        if r == 0u64 || r == 7u64 { return true }
+        if g.ep != EP_NONE && to == g.ep.to_u64() { return true }
+    }
+    false
+}
+
+priv fn quiesce(g: Game, alpha: i32, beta: i32, ply: i32) -> i32 {
+    if ply >= MAX_PLY { return evaluate_side(g) }
+    let checked = in_check(g, g.side)
+    let moves: [u32; 256] = [0u32; 256]
+    let mc = gen_side_moves(g, g.side, mut moves)
+    if mc == 0u64 {
+        if checked { return -MATE_SCORE + ply }
+        return 0i32
+    }
+    let best = if checked { -INF_SCORE } else { evaluate_side(g) }
+    let a = alpha
+    if !checked {
+        if best >= beta { return best }
+        if best > a { a = best }
+    }
+    for i in 0..mc {
+        let m = moves[i]
+        if !checked && !is_tactical(g, m) { continue }
+        let next = apply_encoded(g, m)
+        let score = -quiesce(next, -beta, -a, ply + 1i32)
+        if score > best { best = score }
+        if best > a { a = best }
+        if a >= beta { break }
+    }
+    best
+}
+
+priv fn search(g: Game, depth: i32, use_q: bool, alpha: i32, beta: i32, ply: i32) -> i32 {
+    if depth <= 0i32 {
+        if use_q { return quiesce(g, alpha, beta, ply) }
+        let leaf_moves: [u32; 256] = [0u32; 256]
+        let leaf_count = gen_side_moves(g, g.side, mut leaf_moves)
+        if leaf_count == 0u64 {
+            if in_check(g, g.side) { return -MATE_SCORE + ply }
+            return 0i32
+        }
+        return evaluate_side(g)
+    }
+    let moves: [u32; 256] = [0u32; 256]
+    let mc = gen_side_moves(g, g.side, mut moves)
+    if mc == 0u64 {
+        if in_check(g, g.side) { return -MATE_SCORE + ply }
+        return 0i32
+    }
+    let best = -INF_SCORE
+    let a = alpha
+    for pass in 0..2u64 {
+        for i in 0..mc {
+            let m = moves[i]
+            let tactical = is_tactical(g, m)
+            if (pass == 0u64) != tactical { continue }
+            let next = apply_encoded(g, m)
+            let score = -search(next, depth - 1i32, use_q, -beta, -a, ply + 1i32)
+            if score > best { best = score }
+            if best > a { a = best }
+            if a >= beta { break }
+        }
+        if a >= beta { break }
+    }
+    best
+}
+
+priv fn choose_move(g: Game, depth: i32, use_q: bool) -> u32 {
+    let moves: [u32; 256] = [0u32; 256]
+    let mc = gen_side_moves(g, g.side, mut moves)
+    if mc == 0u64 { return NO_MOVE }
+    let best_move = moves[0]
+    let best_score = -INF_SCORE
+    let a = -INF_SCORE
+    let beta = INF_SCORE
+    for pass in 0..2u64 {
+        for i in 0..mc {
+            let m = moves[i]
+            let tactical = is_tactical(g, m)
+            if (pass == 0u64) != tactical { continue }
+            let next = apply_encoded(g, m)
+            let score = -search(next, depth - 1i32, use_q, -beta, -a, 1i32)
+            if score > best_score {
+                best_score = score
+                best_move = m
+            }
+            if best_score > a { a = best_score }
+        }
+    }
+    best_move
+}

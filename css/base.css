@@ -1,0 +1,34 @@
+:root {
+  --ink: #ece6d8;
+  --muted: rgba(236, 230, 216, 0.56);
+  --gold: #d8b36a;
+  --gold-soft: rgba(216, 179, 106, 0.22);
+  --bg: #05070c;
+}
+
+* { box-sizing: border-box; }
+
+[hidden] { display: none !important; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+#scene {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  cursor: grab;
+  outline: none;
+}
+
+#scene.dragging { cursor: grabbing; }

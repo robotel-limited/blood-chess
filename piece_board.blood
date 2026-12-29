@@ -1,0 +1,128 @@
+namespace bloodchess
+
+priv fn add_tile(
+    mut verts: [f32], mut indices: [u32],
+    v_start: u64, i_start: u64,
+    x0: f32, x1: f32, z0: f32, z1: f32,
+    y: f32, mat: f32,
+) {
+    write_vertex(mut verts, v_start * VERTEX_STRIDE, x0, y, z1, 0.0f32, 1.0f32, 0.0f32, mat, 1.0f32)
+    write_vertex(mut verts, (v_start + 1u64) * VERTEX_STRIDE, x1, y, z1, 0.0f32, 1.0f32, 0.0f32, mat, 1.0f32)
+    write_vertex(mut verts, (v_start + 2u64) * VERTEX_STRIDE, x1, y, z0, 0.0f32, 1.0f32, 0.0f32, mat, 1.0f32)
+    write_vertex(mut verts, (v_start + 3u64) * VERTEX_STRIDE, x0, y, z0, 0.0f32, 1.0f32, 0.0f32, mat, 1.0f32)
+    write_index(mut indices, i_start, v_start)
+    write_index(mut indices, i_start + 1u64, v_start + 1u64)
+    write_index(mut indices, i_start + 2u64, v_start + 2u64)
+    write_index(mut indices, i_start + 3u64, v_start)
+    write_index(mut indices, i_start + 4u64, v_start + 2u64)
+    write_index(mut indices, i_start + 5u64, v_start + 3u64)
+}
+
+priv fn build_board(mut verts: [f32], mut indices: [u32]) -> u64 {
+    if verts.len() < MAX_VERTICES * VERTEX_STRIDE { return 0u64 }
+    if indices.len() < MAX_INDICES { return 0u64 }
+
+    let idx = 0u64
+    for rank in 0..BOARD_FILES {
+        let z0 = -BOARD_HALF + rank.to_f32() * BOARD_SQUARE
+        let z1 = z0 + BOARD_SQUARE
+        for file in 0..BOARD_FILES {
+            let x0 = -BOARD_HALF + file.to_f32() * BOARD_SQUARE
+            let x1 = x0 + BOARD_SQUARE
+            let mat = if (file + rank) % 2u64 == 1u64 { MAT_DARK } else { MAT_LIGHT }
+            add_tile(
+                mut verts, mut indices,
+                idx * 4u64, idx * 6u64,
+                x0, x1, z0, z1, BOARD_TOP, mat,
+            )
+            idx += 1u64
+        }
+    }
+
+    let mut_v = TILE_VERTS
+    let mut_i = TILE_INDICES
+    let outer = BOARD_HALF + FRAME_W
+    let fmid = BOARD_HALF + FRAME_W * 0.5f32
+    // frame: near, far, left, right
+    add_rounded_box(
+        mut verts, mut indices, mut_v, mut_i,
+        0.0f32, FRAME_H * 0.5f32, -fmid,
+        outer, FRAME_H * 0.5f32, FRAME_W * 0.5f32,
+        0.07f32, 0.0f32, MAT_FRAME,
+    )
+    mut_v += BOX_VERTS
+    mut_i += BOX_INDICES
+    add_rounded_box(
+        mut verts, mut indices, mut_v, mut_i,
+        0.0f32, FRAME_H * 0.5f32, fmid,
+        outer, FRAME_H * 0.5f32, FRAME_W * 0.5f32,
+        0.07f32, 0.0f32, MAT_FRAME,
+    )
+    mut_v += BOX_VERTS
+    mut_i += BOX_INDICES
+    add_rounded_box(
+        mut verts, mut indices, mut_v, mut_i,
+        -fmid, FRAME_H * 0.5f32, 0.0f32,
+        FRAME_W * 0.5f32, FRAME_H * 0.5f32, BOARD_HALF,
+        0.07f32, 0.0f32, MAT_FRAME,
+    )
+    mut_v += BOX_VERTS
+    mut_i += BOX_INDICES
+    add_rounded_box(
+        mut verts, mut indices, mut_v, mut_i,
+        fmid, FRAME_H * 0.5f32, 0.0f32,
+        FRAME_W * 0.5f32, FRAME_H * 0.5f32, BOARD_HALF,
+        0.07f32, 0.0f32, MAT_FRAME,
+    )
+    mut_v += BOX_VERTS
+    mut_i += BOX_INDICES
+    // inner slab under the tiles
+    add_rounded_box(
+        mut verts, mut indices, mut_v, mut_i,
+        0.0f32, 0.15f32, 0.0f32,
+        BOARD_HALF, 0.15f32, BOARD_HALF,
+        0.01f32, 0.0f32, MAT_FRAME,
+    )
+    mut_v += BOX_VERTS
+    mut_i += BOX_INDICES
+
+    // thin gold inlay around the frame
+    let gr = BOARD_HALF + 0.16f32
+    let gy = FRAME_H - 0.006f32
+    add_rounded_box(
+        mut verts, mut indices, mut_v, mut_i,
+        0.0f32, gy, -gr,
+        gr, 0.02f32, 0.035f32,
+        0.012f32, 0.0f32, MAT_GOLD,
+    )
+    mut_v += BOX_VERTS
+    mut_i += BOX_INDICES
+    add_rounded_box(
+        mut verts, mut indices, mut_v, mut_i,
+        0.0f32, gy, gr,
+        gr, 0.02f32, 0.035f32,
+        0.012f32, 0.0f32, MAT_GOLD,
+    )
+    mut_v += BOX_VERTS
+    mut_i += BOX_INDICES
+    add_rounded_box(
+        mut verts, mut indices, mut_v, mut_i,
+        -gr, gy, 0.0f32,
+        0.035f32, 0.02f32, gr,
+        0.012f32, 0.0f32, MAT_GOLD,
+    )
+    mut_v += BOX_VERTS
+    mut_i += BOX_INDICES
+    add_rounded_box(
+        mut verts, mut indices, mut_v, mut_i,
+        gr, gy, 0.0f32,
+        0.035f32, 0.02f32, gr,
+        0.012f32, 0.0f32, MAT_GOLD,
+    )
+    mut_v += BOX_VERTS
+    mut_i += BOX_INDICES
+
+    pack_counts(mut_v, mut_i)
+}
+
+// ---------------------------------------------------------------- pieces

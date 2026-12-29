@@ -1,0 +1,149 @@
+namespace bloodchess
+
+priv fn lathe_counts(pr: [f32]) -> (u64, u64) {
+    let rings = (pr.len() - 1u64) * SUBS + 1u64
+    (rings * SEGMENTS, (rings - 1u64) * SEGMENTS * 6u64)
+}
+
+// ---------------------------------------------------------------- lathe
+
+priv fn build_lathe(
+    mut verts: [f32], mut indices: [u32],
+    v_start: u64, i_start: u64,
+    kind: u32, pr: [f32], py: [f32],
+) {
+    let r: [f32; 295] = [0.0f32; 295]
+    let y: [f32; 295] = [0.0f32; 295]
+    let rings = sample_profile(pr, py, mut r, mut y)
+
+    for i in 0..rings {
+        let prev = if i == 0u64 { 0u64 } else { i - 1u64 }
+        let next = if i + 1u64 >= rings { rings - 1u64 } else { i + 1u64 }
+        let dr = r[next] - r[prev]
+        let dy = y[next] - y[prev]
+        let len = std.f32.hypot(dr, dy)
+        let nr = if len > 0.000001f32 { dy / len } else { 1.0f32 }
+        let ny = if len > 0.000001f32 { -dr / len } else { 0.0f32 }
+        let mat = band_material(kind, y[i])
+        let ao = ring_ao(r, y, rings, i)
+        for j in 0..SEGMENTS {
+            let ang = j.to_f32() / SEGMENTS.to_f32() * std.f32.TAU
+            let c = std.f32.cos(ang)
+            let s = std.f32.sin(ang)
+            let at = (v_start + i * SEGMENTS + j) * VERTEX_STRIDE
+            write_vertex(
+                mut verts, at,
+                r[i] * c, y[i], r[i] * s,
+                nr * c, ny, nr * s,
+                mat, ao,
+            )
+        }
+    }
+
+    for i in 0..rings - 1u64 {
+        for j in 0..SEGMENTS {
+            let j2 = if j + 1u64 == SEGMENTS { 0u64 } else { j + 1u64 }
+            let a = v_start + i * SEGMENTS + j
+            let b = v_start + i * SEGMENTS + j2
+            let c = v_start + (i + 1u64) * SEGMENTS + j
+            let d = v_start + (i + 1u64) * SEGMENTS + j2
+            let at = i_start + (i * SEGMENTS + j) * 6u64
+            write_index(mut indices, at, a)
+            write_index(mut indices, at + 1u64, c)
+            write_index(mut indices, at + 2u64, b)
+            write_index(mut indices, at + 3u64, b)
+            write_index(mut indices, at + 4u64, c)
+            write_index(mut indices, at + 5u64, d)
+        }
+    }
+}
+
+priv fn build_lathe_part(
+    mut verts: [f32], mut indices: [u32],
+    v_start: u64, i_start: u64,
+    kind: u32, pr: [f32], py: [f32],
+) -> (u64, u64) {
+    let (lv, li): (u64, u64) = lathe_counts(pr)
+    build_lathe(mut verts, mut indices, v_start, i_start, kind, pr, py)
+    (lv, li)
+}
+
+// ---------------------------------------------------------------- rounded boxes
+
+/// Rounded box mapped from a subdivided cube, optionally rotated around Y.
+priv fn add_rounded_box(
+    mut verts: [f32], mut indices: [u32],
+    v_start: u64, i_start: u64,
+    cx: f32, cy: f32, cz: f32,
+    hx: f32, hy: f32, hz: f32,
+    rad: f32, angle: f32, mat: f32,
+) {
+    let grid = BOX_SEG + 1u64
+    let kx = std.f32.max(0.0f32, hx - rad)
+    let ky = std.f32.max(0.0f32, hy - rad)
+    let kz = std.f32.max(0.0f32, hz - rad)
+    let ca = std.f32.cos(angle)
+    let sa = std.f32.sin(angle)
+    for f in 0..6u64 {
+        let ax = FACE_N[f * 3u64]
+        let ay = FACE_N[f * 3u64 + 1u64]
+        let az = FACE_N[f * 3u64 + 2u64]
+        let ux = FACE_U[f * 3u64]
+        let uy = FACE_U[f * 3u64 + 1u64]
+        let uz = FACE_U[f * 3u64 + 2u64]
+        let vx = FACE_V[f * 3u64]
+        let vy = FACE_V[f * 3u64 + 1u64]
+        let vz = FACE_V[f * 3u64 + 2u64]
+        let dn = std.f32.abs(ax) * hx + std.f32.abs(ay) * hy + std.f32.abs(az) * hz
+        let du_axis = ux * hx + uy * hy + uz * hz
+        let dv_axis = vx * hx + vy * hy + vz * hz
+        for gi in 0..grid {
+            let su = -1.0f32 + 2.0f32 * gi.to_f32() / BOX_SEG.to_f32()
+            for gj in 0..grid {
+                let sv = -1.0f32 + 2.0f32 * gj.to_f32() / BOX_SEG.to_f32()
+                let qx = ax * dn + ux * su * du_axis + vx * sv * dv_axis
+                let qy = ay * dn + uy * su * du_axis + vy * sv * dv_axis
+                let qz = az * dn + uz * su * du_axis + vz * sv * dv_axis
+
+                let ix = std.f32.clamp(qx, -kx, kx)
+                let iy = std.f32.clamp(qy, -ky, ky)
+                let iz = std.f32.clamp(qz, -kz, kz)
+                let dx = qx - ix
+                let dy = qy - iy
+                let dz = qz - iz
+                let len = std.f32.sqrt(dx * dx + dy * dy + dz * dz)
+                let inv = if len > 0.000001f32 { 1.0f32 / len } else { 0.0f32 }
+                let nx = if len > 0.000001f32 { dx * inv } else { ax }
+                let ny = if len > 0.000001f32 { dy * inv } else { ay }
+                let nz = if len > 0.000001f32 { dz * inv } else { az }
+                let lx = ix + nx * rad
+                let ly = iy + ny * rad
+                let lz = iz + nz * rad
+
+                let wx = ca * lx + sa * lz
+                let wz = -sa * lx + ca * lz
+                let wnx = ca * nx + sa * nz
+                let wnz = -sa * nx + ca * nz
+
+                let local = f * grid * grid + gi * grid + gj
+                let at = (v_start + local) * VERTEX_STRIDE
+                write_vertex(mut verts, at, cx + wx, cy + ly, cz + wz, wnx, ny, wnz, mat, 1.0f32)
+            }
+        }
+        for gi in 0..BOX_SEG {
+            for gj in 0..BOX_SEG {
+                let a = gi * grid + gj
+                let b = (gi + 1u64) * grid + gj
+                let c = gi * grid + gj + 1u64
+                let d = (gi + 1u64) * grid + gj + 1u64
+                let face_base = i_start + f * BOX_SEG * BOX_SEG * 6u64 + (gi * BOX_SEG + gj) * 6u64
+                write_index(mut indices, face_base, v_start + f * grid * grid + a)
+                write_index(mut indices, face_base + 1u64, v_start + f * grid * grid + b)
+                write_index(mut indices, face_base + 2u64, v_start + f * grid * grid + c)
+                write_index(mut indices, face_base + 3u64, v_start + f * grid * grid + b)
+                write_index(mut indices, face_base + 4u64, v_start + f * grid * grid + d)
+                write_index(mut indices, face_base + 5u64, v_start + f * grid * grid + c)
+            }
+        }
+    }
+}

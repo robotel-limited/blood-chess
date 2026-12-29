@@ -1,0 +1,57 @@
+@media (max-width: 720px) {
+  .brand { top: 22px; left: 18px; }
+  .eyebrow { display: none; }
+  h1 { font-size: 27px; }
+  .lede { display: none; }
+  .controls {
+    top: 64px;
+    right: 16px;
+    gap: 6px;
+  }
+  .segmented button, .toggle {
+    padding: 7px 10px;
+    font-size: 9px;
+    letter-spacing: 0.12em;
+  }
+  .level-toggle {
+    padding-right: 22px;
+  }
+  .level-toggle .tag { display: none; }
+  .level-toggle::after { right: 10px; }
+  .pieces {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 46px;
+    margin: 0;
+    flex-direction: row;
+    gap: 4px;
+    padding: 4px 16px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .pieces::-webkit-scrollbar { display: none; }
+  .pieces button {
+    padding: 8px 10px;
+    white-space: nowrap;
+    border-radius: 999px;
+    border: 1px solid rgba(216, 179, 106, 0.16);
+    background: rgba(8, 10, 16, 0.55);
+  }
+  .pieces button::before { display: none; }
+  .pieces button.active {
+    border-color: rgba(216, 179, 106, 0.45);
+    background: rgba(216, 179, 106, 0.15);
+  }
+  .hint { bottom: 16px; font-size: 9px; letter-spacing: 0.16em; }
+  .hint span:first-child, .hint .sep { display: none; }
+  .status {
+    top: 104px;
+    right: auto;
+    bottom: auto;
+    left: 18px;
+    padding: 7px 10px;
+    font-size: 9px;
+    letter-spacing: 0.12em;
+  }
+}

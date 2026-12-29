@@ -1,0 +1,23 @@
+namespace bloodchess
+
+@export("piece_max_vertices")
+pub fn wasm_max_vertices() -> u32 { MAX_VERTICES.to_u32() }
+
+@export("piece_max_indices")
+pub fn wasm_max_indices() -> u32 { MAX_INDICES.to_u32() }
+
+@export("piece_build")
+pub fn wasm_build(kind: u32, mut verts: [f32], mut indices: [u32]) -> u64 {
+    build_piece(kind, mut verts, mut indices)
+}
+
+@export("board_build")
+pub fn wasm_board_build(mut verts: [f32], mut indices: [u32]) -> u64 {
+    build_board(mut verts, mut indices)
+}
+
+@export("board_top")
+pub fn wasm_board_top() -> f32 { BOARD_TOP }
+
+@export("board_square")
+pub fn wasm_board_square() -> f32 { BOARD_SQUARE }

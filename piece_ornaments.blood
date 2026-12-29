@@ -1,0 +1,35 @@
+namespace bloodchess
+
+priv fn build_cross(mut verts: [f32], mut indices: [u32], v_start: u64, i_start: u64) {
+    add_rounded_box(
+        mut verts, mut indices,
+        v_start, i_start,
+        0.0f32, 3.70f32, 0.0f32,
+        0.13f32, 0.50f32, 0.095f32,
+        0.045f32, 0.0f32, MAT_GOLD,
+    )
+    add_rounded_box(
+        mut verts, mut indices,
+        v_start + BOX_VERTS, i_start + BOX_INDICES,
+        0.0f32, 3.80f32, 0.0f32,
+        0.36f32, 0.115f32, 0.095f32,
+        0.042f32, 0.0f32, MAT_GOLD,
+    )
+}
+
+priv fn build_merlons(mut verts: [f32], mut indices: [u32], v_start: u64, i_start: u64) {
+    for m in 0..8u64 {
+        let ang = m.to_f32() / 8.0f32 * std.f32.TAU
+        let cx = 0.735f32 * std.f32.cos(ang)
+        let cz = 0.735f32 * std.f32.sin(ang)
+        add_rounded_box(
+            mut verts, mut indices,
+            v_start + m * BOX_VERTS, i_start + m * BOX_INDICES,
+            cx, 3.01f32, cz,
+            0.085f32, 0.19f32, 0.19f32,
+            0.035f32, -ang, MAT_IVORY,
+        )
+    }
+}
+
+// ---------------------------------------------------------------- knight sculpture

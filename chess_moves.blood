@@ -1,0 +1,219 @@
+namespace bloodchess
+
+priv fn gen_slide(
+    g: Game, from: u64, color: u8,
+    drs: [i64], dfs: [i64],
+    mut out: [u8], start: u64,
+) -> u64 {
+    let count = start
+    let r0 = sq_rank(from).to_i64()
+    let f0 = sq_file(from).to_i64()
+    for k in 0..drs.len() {
+        let dr = drs[k]
+        let df = dfs[k]
+        let step_r = if dr > 0i64 { 1i64 } else if dr < 0i64 { -1i64 } else { 0i64 }
+        let step_f = if df > 0i64 { 1i64 } else if df < 0i64 { -1i64 } else { 0i64 }
+        let r = r0 + step_r
+        let f = f0 + step_f
+        while r >= 0i64 && r < 8i64 && f >= 0i64 && f < 8i64 {
+            let to = (r.to_u64() * 8u64) + f.to_u64()
+            let c = g.cells[to]
+            if c == CELL_EMPTY {
+                count = push_target(mut out, count, to)
+            } else {
+                if cell_color(c) != color {
+                    count = push_target(mut out, count, to)
+                }
+                break
+            }
+            r += step_r
+            f += step_f
+        }
+    }
+    count
+}
+
+priv fn gen_pseudo(g: Game, from: u64, mut out: [u8]) -> u64 {
+    let pc = g.cells[from]
+    if pc == CELL_EMPTY { return 0u64 }
+    let color = cell_color(pc)
+    let kind = cell_kind(pc)
+    let count = 0u64
+    if kind == KIND_PAWN {
+        let r0 = sq_rank(from).to_i64()
+        let f0 = sq_file(from).to_i64()
+        let dir = if color == SIDE_WHITE { -1i64 } else { 1i64 }
+        let start_rank = if color == SIDE_WHITE { 6i64 } else { 1i64 }
+        let one = try_sq(r0 + dir, f0)
+        if one < 64u64 && g.cells[one] == CELL_EMPTY {
+            count = push_target(mut out, count, one)
+            if r0 == start_rank {
+                let two = try_sq(r0 + dir * 2i64, f0)
+                if two < 64u64 && g.cells[two] == CELL_EMPTY {
+                    count = push_target(mut out, count, two)
+                }
+            }
+        }
+        for k in 0..2u64 {
+            let cap = try_sq(r0 + dir, f0 + PAWN_DF[k])
+            if cap < 64u64 {
+                let c = g.cells[cap]
+                if c != CELL_EMPTY {
+                    if cell_color(c) != color {
+                        count = push_target(mut out, count, cap)
+                    }
+                } else if g.ep != EP_NONE && cap == g.ep.to_u64() {
+                    count = push_target(mut out, count, cap)
+                }
+            }
+        }
+    } else if kind == KIND_KNIGHT {
+        let r0 = sq_rank(from).to_i64()
+        let f0 = sq_file(from).to_i64()
+        for k in 0..8u64 {
+            let to = try_sq(r0 + KNIGHT_DR[k], f0 + KNIGHT_DF[k])
+            if to < 64u64 {
+                let c = g.cells[to]
+                if c == CELL_EMPTY || cell_color(c) != color {
+                    count = push_target(mut out, count, to)
+                }
+            }
+        }
+    } else if kind == KIND_BISHOP {
+        count = gen_slide(g, from, color, BISHOP_DR, BISHOP_DF, mut out, count)
+    } else if kind == KIND_ROOK {
+        count = gen_slide(g, from, color, ROOK_DR, ROOK_DF, mut out, count)
+    } else if kind == KIND_QUEEN {
+        count = gen_slide(g, from, color, QUEEN_DR, QUEEN_DF, mut out, count)
+    } else if kind == KIND_KING {
+        let r0 = sq_rank(from).to_i64()
+        let f0 = sq_file(from).to_i64()
+        for k in 0..8u64 {
+            let to = try_sq(r0 + DIR8_DR[k], f0 + DIR8_DF[k])
+            if to < 64u64 {
+                let c = g.cells[to]
+                if c == CELL_EMPTY || cell_color(c) != color {
+                    count = push_target(mut out, count, to)
+                }
+            }
+        }
+        let home_rank = if color == SIDE_WHITE { 7i64 } else { 0i64 }
+        if r0 == home_rank && f0 == 4i64 && !in_check(g, color) {
+            let enemy = if color == SIDE_WHITE { SIDE_BLACK } else { SIDE_WHITE }
+            let base = home_rank.to_u64() * 8u64
+            let kbit = if color == SIDE_WHITE { CASTLE_WK } else { CASTLE_BK }
+            if (g.castling & kbit) != 0u8 {
+                let f_sq = base + 5u64
+                let g_sq = base + 6u64
+                let rook_sq = base + 7u64
+                let rc = g.cells[rook_sq]
+                if g.cells[f_sq] == CELL_EMPTY && g.cells[g_sq] == CELL_EMPTY
+                    && rc != CELL_EMPTY && cell_color(rc) == color && cell_kind(rc) == KIND_ROOK
+                    && !is_attacked(g, f_sq, enemy) && !is_attacked(g, g_sq, enemy) {
+                    count = push_target(mut out, count, g_sq)
+                }
+            }
+            let qbit = if color == SIDE_WHITE { CASTLE_WQ } else { CASTLE_BQ }
+            if (g.castling & qbit) != 0u8 {
+                let a_sq = base
+                let b_sq = base + 1u64
+                let c_sq = base + 2u64
+                let d_sq = base + 3u64
+                let rc = g.cells[a_sq]
+                if g.cells[b_sq] == CELL_EMPTY && g.cells[c_sq] == CELL_EMPTY && g.cells[d_sq] == CELL_EMPTY
+                    && rc != CELL_EMPTY && cell_color(rc) == color && cell_kind(rc) == KIND_ROOK
+                    && !is_attacked(g, d_sq, enemy) && !is_attacked(g, c_sq, enemy) {
+                    count = push_target(mut out, count, c_sq)
+                }
+            }
+        }
+    }
+    count
+}
+
+priv fn is_attacked(g: Game, sq: u64, by: u8) -> bool {
+    let r0 = sq_rank(sq).to_i64()
+    let f0 = sq_file(sq).to_i64()
+    let pawn_from = if by == SIDE_WHITE { 1i64 } else { -1i64 }
+    for k in 0..2u64 {
+        let ps = try_sq(r0 + pawn_from, f0 + PAWN_DF[k])
+        if ps < 64u64 {
+            let c = g.cells[ps]
+            if c != CELL_EMPTY && cell_color(c) == by && cell_kind(c) == KIND_PAWN { return true }
+        }
+    }
+    for k in 0..8u64 {
+        let ns = try_sq(r0 + KNIGHT_DR[k], f0 + KNIGHT_DF[k])
+        if ns < 64u64 {
+            let c = g.cells[ns]
+            if c != CELL_EMPTY && cell_color(c) == by && cell_kind(c) == KIND_KNIGHT { return true }
+        }
+    }
+    for k in 0..8u64 {
+        let ks = try_sq(r0 + DIR8_DR[k], f0 + DIR8_DF[k])
+        if ks < 64u64 {
+            let c = g.cells[ks]
+            if c != CELL_EMPTY && cell_color(c) == by && cell_kind(c) == KIND_KING { return true }
+        }
+    }
+    for k in 0..4u64 {
+        let dr = ROOK_DR[k]
+        let df = ROOK_DF[k]
+        let step_r = if dr > 0i64 { 1i64 } else if dr < 0i64 { -1i64 } else { 0i64 }
+        let step_f = if df > 0i64 { 1i64 } else if df < 0i64 { -1i64 } else { 0i64 }
+        let r = r0 + step_r
+        let f = f0 + step_f
+        while r >= 0i64 && r < 8i64 && f >= 0i64 && f < 8i64 {
+            let to = (r.to_u64() * 8u64) + f.to_u64()
+            let c = g.cells[to]
+            if c != CELL_EMPTY {
+                if cell_color(c) == by {
+                    let kd = cell_kind(c)
+                    if kd == KIND_ROOK || kd == KIND_QUEEN { return true }
+                }
+                break
+            }
+            r += step_r
+            f += step_f
+        }
+    }
+    for k in 0..4u64 {
+        let dr = BISHOP_DR[k]
+        let df = BISHOP_DF[k]
+        let step_r = if dr > 0i64 { 1i64 } else if dr < 0i64 { -1i64 } else { 0i64 }
+        let step_f = if df > 0i64 { 1i64 } else if df < 0i64 { -1i64 } else { 0i64 }
+        let r = r0 + step_r
+        let f = f0 + step_f
+        while r >= 0i64 && r < 8i64 && f >= 0i64 && f < 8i64 {
+            let to = (r.to_u64() * 8u64) + f.to_u64()
+            let c = g.cells[to]
+            if c != CELL_EMPTY {
+                if cell_color(c) == by {
+                    let kd = cell_kind(c)
+                    if kd == KIND_BISHOP || kd == KIND_QUEEN { return true }
+                }
+                break
+            }
+            r += step_r
+            f += step_f
+        }
+    }
+    false
+}
+
+priv fn king_sq(g: Game, color: u8) -> u64 {
+    for sq in 0..64u64 {
+        let c = g.cells[sq]
+        if c != CELL_EMPTY && cell_color(c) == color && cell_kind(c) == KIND_KING {
+            return sq
+        }
+    }
+    64u64
+}
+
+priv fn in_check(g: Game, color: u8) -> bool {
+    let ks = king_sq(g, color)
+    if ks >= 64u64 { return false }
+    let enemy = if color == SIDE_WHITE { SIDE_BLACK } else { SIDE_WHITE }
+    is_attacked(g, ks, enemy)
+}

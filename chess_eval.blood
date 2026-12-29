@@ -1,0 +1,113 @@
+namespace bloodchess
+
+priv const MATE_SCORE: i32 = 100000i32
+priv const INF_SCORE: i32 = 1000000i32
+priv const MAX_PLY: i32 = 12i32
+priv const NO_MOVE: u32 = 0xffff_ffffu32
+
+priv const PST_PAWN: [i32; 64] = [
+    0, 0, 0, 0, 0, 0, 0, 0,
+    50, 50, 50, 50, 50, 50, 50, 50,
+    10, 10, 20, 30, 30, 20, 10, 10,
+    5, 5, 10, 25, 25, 10, 5, 5,
+    0, 0, 0, 20, 20, 0, 0, 0,
+    5, -5, -10, 0, 0, -10, -5, 5,
+    5, 10, 10, -20, -20, 10, 10, 5,
+    0, 0, 0, 0, 0, 0, 0, 0,
+]
+
+priv const PST_KNIGHT: [i32; 64] = [
+    -50, -40, -30, -30, -30, -30, -40, -50,
+    -40, -20, 0, 0, 0, 0, -20, -40,
+    -30, 0, 10, 15, 15, 10, 0, -30,
+    -30, 5, 15, 20, 20, 15, 5, -30,
+    -30, 0, 15, 20, 20, 15, 0, -30,
+    -30, 5, 10, 15, 15, 10, 5, -30,
+    -40, -20, 0, 5, 5, 0, -20, -40,
+    -50, -40, -30, -30, -30, -30, -40, -50,
+]
+
+priv const PST_BISHOP: [i32; 64] = [
+    -20, -10, -10, -10, -10, -10, -10, -20,
+    -10, 0, 0, 0, 0, 0, 0, -10,
+    -10, 0, 5, 10, 10, 5, 0, -10,
+    -10, 5, 5, 10, 10, 5, 5, -10,
+    -10, 0, 10, 10, 10, 10, 0, -10,
+    -10, 10, 10, 10, 10, 10, 10, -10,
+    -10, 5, 0, 0, 0, 0, 5, -10,
+    -20, -10, -10, -10, -10, -10, -10, -20,
+]
+
+priv const PST_ROOK: [i32; 64] = [
+    0, 0, 0, 0, 0, 0, 0, 0,
+    5, 10, 10, 10, 10, 10, 10, 5,
+    -5, 0, 0, 0, 0, 0, 0, -5,
+    -5, 0, 0, 0, 0, 0, 0, -5,
+    -5, 0, 0, 0, 0, 0, 0, -5,
+    -5, 0, 0, 0, 0, 0, 0, -5,
+    -5, 0, 0, 0, 0, 0, 0, -5,
+    0, 0, 0, 5, 5, 0, 0, 0,
+]
+
+priv const PST_QUEEN: [i32; 64] = [
+    -20, -10, -10, -5, -5, -10, -10, -20,
+    -10, 0, 0, 0, 0, 0, 0, -10,
+    -10, 0, 5, 5, 5, 5, 0, -10,
+    -5, 0, 5, 5, 5, 5, 0, -5,
+    0, 0, 5, 5, 5, 5, 0, -5,
+    -10, 5, 5, 5, 5, 5, 0, -10,
+    -10, 0, 5, 0, 0, 0, 0, -10,
+    -20, -10, -10, -5, -5, -10, -10, -20,
+]
+
+priv const PST_KING: [i32; 64] = [
+    -30, -40, -40, -50, -50, -40, -40, -30,
+    -30, -40, -40, -50, -50, -40, -40, -30,
+    -30, -40, -40, -50, -50, -40, -40, -30,
+    -30, -40, -40, -50, -50, -40, -40, -30,
+    -20, -30, -30, -40, -40, -30, -30, -20,
+    -10, -20, -20, -20, -20, -20, -20, -10,
+    20, 20, 0, 0, 0, 0, 20, 20,
+    20, 30, 10, 0, 0, 10, 30, 20,
+]
+
+priv fn piece_value(kind: u32) -> i32 {
+    if kind == KIND_PAWN { return 100i32 }
+    if kind == KIND_KNIGHT { return 320i32 }
+    if kind == KIND_BISHOP { return 330i32 }
+    if kind == KIND_ROOK { return 500i32 }
+    if kind == KIND_QUEEN { return 900i32 }
+    0i32
+}
+
+priv fn pst_value(kind: u32, sq: u64) -> i32 {
+    if kind == KIND_PAWN { return PST_PAWN[sq] }
+    if kind == KIND_KNIGHT { return PST_KNIGHT[sq] }
+    if kind == KIND_BISHOP { return PST_BISHOP[sq] }
+    if kind == KIND_ROOK { return PST_ROOK[sq] }
+    if kind == KIND_QUEEN { return PST_QUEEN[sq] }
+    if kind == KIND_KING { return PST_KING[sq] }
+    0i32
+}
+
+priv fn evaluate_white(g: Game) -> i32 {
+    let score = 0i32
+    for sq in 0..64u64 {
+        let cell = g.cells[sq]
+        if cell == CELL_EMPTY { continue }
+        let kind = cell_kind(cell)
+        let value = piece_value(kind) + pst_value(kind, sq)
+        if cell_color(cell) == SIDE_WHITE {
+            score += value
+        } else {
+            let mirror = (7u64 - sq_rank(sq)) * 8u64 + sq_file(sq)
+            score -= piece_value(kind) + pst_value(kind, mirror)
+        }
+    }
+    score
+}
+
+priv fn evaluate_side(g: Game) -> i32 {
+    let score = evaluate_white(g)
+    if g.side == SIDE_WHITE { score } else { -score }
+}

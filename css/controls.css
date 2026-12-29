@@ -1,0 +1,131 @@
+.controls {
+  position: fixed;
+  top: clamp(18px, 3vw, 42px);
+  right: clamp(18px, 3.2vw, 48px);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+  max-width: calc(100vw - 32px);
+  z-index: 2;
+}
+
+.segmented {
+  display: flex;
+  padding: 3px;
+  border-radius: 999px;
+  border: 1px solid var(--gold-soft);
+  background: rgba(8, 10, 16, 0.55);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.segmented button {
+  border: 0;
+  background: transparent;
+  color: rgba(236, 230, 216, 0.52);
+  padding: 8px 15px;
+  border-radius: 999px;
+  cursor: pointer;
+  font: 600 10px/1 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  transition: background 0.25s ease, color 0.25s ease;
+}
+
+.segmented button:hover { color: rgba(236, 230, 216, 0.86); }
+
+.segmented button.active {
+  background: rgba(216, 179, 106, 0.17);
+  color: #f0e3c4;
+}
+
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 15px;
+  border-radius: 999px;
+  border: 1px solid var(--gold-soft);
+  background: rgba(8, 10, 16, 0.55);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: rgba(236, 230, 216, 0.52);
+  cursor: pointer;
+  font: 600 10px/1 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  transition: color 0.25s ease, border-color 0.25s ease;
+}
+
+.toggle:hover { color: rgba(236, 230, 216, 0.86); }
+
+.toggle:disabled,
+.toggle:disabled:hover {
+  color: rgba(236, 230, 216, 0.28);
+  border-color: rgba(216, 179, 106, 0.12);
+  cursor: default;
+}
+
+.level-toggle {
+  position: relative;
+  padding-right: 26px;
+  cursor: pointer;
+}
+
+.level-toggle .tag {
+  color: rgba(236, 230, 216, 0.5);
+}
+
+.level-toggle::after {
+  content: "";
+  position: absolute;
+  right: 13px;
+  top: 50%;
+  width: 5px;
+  height: 5px;
+  border-right: 1px solid currentColor;
+  border-bottom: 1px solid currentColor;
+  transform: translateY(-70%) rotate(45deg);
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.level-select {
+  appearance: none;
+  -webkit-appearance: none;
+  border: 0;
+  background: transparent;
+  color: #f0e3c4;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+  outline: none;
+  padding: 0;
+  margin: 0;
+}
+
+.level-select option {
+  color: #111;
+  background: #fff;
+}
+
+.toggle .dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(236, 230, 216, 0.3);
+  transition: background 0.25s ease, box-shadow 0.25s ease;
+}
+
+.toggle.active {
+  color: #f0e3c4;
+  border-color: rgba(216, 179, 106, 0.42);
+}
+
+.toggle.active .dot {
+  background: var(--gold);
+  box-shadow: 0 0 10px rgba(216, 179, 106, 0.85);
+}

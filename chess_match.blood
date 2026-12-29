@@ -1,0 +1,51 @@
+namespace bloodchess
+
+priv fn match_from(g: Game) -> Match {
+    let history: [u64; 512] = [0u64; 512]
+    history[0] = position_hash(g)
+    Match { game: g, halfmove: 0u16, history_len: 1u16, history }
+}
+
+priv fn initial_match() -> Match {
+    match_from(initial_game())
+}
+
+priv fn repetition_count(m: Match) -> u64 {
+    let key = position_hash(m.game)
+    let count = 0u64
+    for i in 0..m.history_len.to_u64() {
+        if m.history[i] == key { count += 1u64 }
+    }
+    count
+}
+
+priv fn apply_match_move(m: Match, from: u64, to: u64) -> Match {
+    let g = m.game
+    let pc = g.cells[from]
+    let pawn_move = cell_kind(pc) == KIND_PAWN
+    let capture = g.cells[to] != CELL_EMPTY || (pawn_move && sq_file(from) != sq_file(to))
+    let next = apply_raw(g, from, to)
+    next.status = compute_status(next)
+    let out = m
+    out.game = next
+    if pawn_move || capture {
+        out.halfmove = 0u16
+    } else {
+        out.halfmove += 1u16
+    }
+    if out.history_len.to_u64() < MAX_HISTORY {
+        let idx = out.history_len.to_u64()
+        out.history[idx] = position_hash(next)
+        out.history_len += 1u16
+    }
+    if out.game.status == STATUS_PLAYING {
+        if out.halfmove >= 100u16 {
+            out.game.status = STATUS_DRAW_FIFTY
+        } else if repetition_count(out) >= 3u64 {
+            out.game.status = STATUS_DRAW_REPETITION
+        } else if insufficient_material(out.game) {
+            out.game.status = STATUS_DRAW_MATERIAL
+        }
+    }
+    out
+}

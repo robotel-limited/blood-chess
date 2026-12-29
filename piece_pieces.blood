@@ -1,0 +1,66 @@
+namespace bloodchess
+
+priv fn build_king(mut verts: [f32], mut indices: [u32]) -> u64 {
+    let (lv, li): (u64, u64) = build_lathe_part(
+        mut verts, mut indices, 0u64, 0u64,
+        KIND_KING, PROFILE_R_KING, PROFILE_Y_KING,
+    )
+    build_cross(mut verts, mut indices, lv, li)
+    pack_counts(lv + 2u64 * BOX_VERTS, li + 2u64 * BOX_INDICES)
+}
+
+priv fn build_queen(mut verts: [f32], mut indices: [u32]) -> u64 {
+    let (lv, li): (u64, u64) = build_lathe_part(
+        mut verts, mut indices, 0u64, 0u64,
+        KIND_QUEEN, PROFILE_R_QUEEN, PROFILE_Y_QUEEN,
+    )
+    pack_counts(lv, li)
+}
+
+priv fn build_bishop(mut verts: [f32], mut indices: [u32]) -> u64 {
+    let (lv, li): (u64, u64) = build_lathe_part(
+        mut verts, mut indices, 0u64, 0u64,
+        KIND_BISHOP, PROFILE_R_BISHOP, PROFILE_Y_BISHOP,
+    )
+    pack_counts(lv, li)
+}
+
+priv fn build_pawn(mut verts: [f32], mut indices: [u32]) -> u64 {
+    let (lv, li): (u64, u64) = build_lathe_part(
+        mut verts, mut indices, 0u64, 0u64,
+        KIND_PAWN, PROFILE_R_PAWN, PROFILE_Y_PAWN,
+    )
+    pack_counts(lv, li)
+}
+
+priv fn build_rook(mut verts: [f32], mut indices: [u32]) -> u64 {
+    let (lv, li): (u64, u64) = build_lathe_part(
+        mut verts, mut indices, 0u64, 0u64,
+        KIND_ROOK, PROFILE_R_ROOK, PROFILE_Y_ROOK,
+    )
+    build_merlons(mut verts, mut indices, lv, li)
+    pack_counts(lv + 8u64 * BOX_VERTS, li + 8u64 * BOX_INDICES)
+}
+
+priv fn build_knight(mut verts: [f32], mut indices: [u32]) -> u64 {
+    let (lv, li): (u64, u64) = build_lathe_part(
+        mut verts, mut indices, 0u64, 0u64,
+        KIND_KNIGHT, PROFILE_R_KNIGHT, PROFILE_Y_KNIGHT,
+    )
+    let (sv, si): (u64, u64) = build_knight_body(mut verts, mut indices, lv, li)
+    if sv == 0u64 || si == 0u64 { return 0u64 }
+    if lv + sv > MAX_VERTICES || li + si > MAX_INDICES { return 0u64 }
+    pack_counts(lv + sv, li + si)
+}
+
+priv fn build_piece(kind: u32, mut verts: [f32], mut indices: [u32]) -> u64 {
+    if verts.len() < MAX_VERTICES * VERTEX_STRIDE { return 0u64 }
+    if indices.len() < MAX_INDICES { return 0u64 }
+    if kind == KIND_KING { return build_king(mut verts, mut indices) }
+    if kind == KIND_QUEEN { return build_queen(mut verts, mut indices) }
+    if kind == KIND_BISHOP { return build_bishop(mut verts, mut indices) }
+    if kind == KIND_KNIGHT { return build_knight(mut verts, mut indices) }
+    if kind == KIND_ROOK { return build_rook(mut verts, mut indices) }
+    if kind == KIND_PAWN { return build_pawn(mut verts, mut indices) }
+    0u64
+}

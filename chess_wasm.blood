@@ -1,0 +1,71 @@
+namespace bloodchess
+
+@export("game_size")
+pub fn wasm_game_size() -> u32 { std.mem.size_of<Match>().to_u32() }
+
+@export("game_reset")
+pub fn wasm_game_reset(mut state: [Match]) {
+    if state.len() != 1u64 { return }
+    state[0] = initial_match()
+}
+
+@export("game_board")
+pub fn wasm_game_board(state: [Match], mut out: [u8]) -> u32 {
+    if state.len() != 1u64 || out.len() < 64u64 { return 0u32 }
+    let g = state[0].game
+    for i in 0..64u64 {
+        out[i] = g.cells[i]
+    }
+    64u32
+}
+
+@export("game_moves")
+pub fn wasm_game_moves(state: [Match], from: u32, mut out: [u8]) -> u32 {
+    if state.len() != 1u64 || from >= 64u32 { return 0u32 }
+    let g = state[0].game
+    legal_moves(g, from.to_u64(), mut out).to_u32()
+}
+
+@export("game_move")
+pub fn wasm_game_move(mut state: [Match], from: u32, to: u32) -> u32 {
+    if state.len() != 1u64 || from >= 64u32 || to >= 64u32 { return 0u32 }
+    let m = state[0]
+    let g = m.game
+    if g.status != STATUS_PLAYING { return 0u32 }
+    if !is_legal(g, from.to_u64(), to.to_u64()) { return 0u32 }
+    state[0] = apply_match_move(m, from.to_u64(), to.to_u64())
+    1u32
+}
+
+@export("game_side")
+pub fn wasm_game_side(state: [Match]) -> u32 {
+    if state.len() != 1u64 { return 0u32 }
+    state[0].game.side.to_u32()
+}
+
+@export("game_status")
+pub fn wasm_game_status(state: [Match]) -> u32 {
+    if state.len() != 1u64 { return 0u32 }
+    state[0].game.status.to_u32()
+}
+
+@export("game_check")
+pub fn wasm_game_check(state: [Match]) -> u32 {
+    if state.len() != 1u64 { return 0u32 }
+    let g = state[0].game
+    if in_check(g, g.side) { 1u32 } else { 0u32 }
+}
+
+@export("game_ai")
+pub fn wasm_game_ai(mut state: [Match], level: u32) -> u32 {
+    if state.len() != 1u64 { return NO_MOVE }
+    let m = state[0]
+    let g = m.game
+    if g.status != STATUS_PLAYING { return NO_MOVE }
+    let depth: i32 = if level <= 1u32 { 1i32 } else if level == 2u32 { 2i32 } else { 4i32 }
+    let use_q = level >= 2u32
+    let mv = choose_move(g, depth, use_q)
+    if mv == NO_MOVE { return NO_MOVE }
+    state[0] = apply_match_move(m, move_from(mv), move_to(mv))
+    mv
+}

@@ -1,0 +1,87 @@
+namespace bloodchess
+
+priv fn in_band(h: f32, lo: f32, hi: f32) -> bool {
+    h >= lo && h <= hi
+}
+
+priv fn band_material(kind: u32, h: f32) -> f32 {
+    if kind == KIND_KING {
+        if in_band(h, 0.335f32, 0.545f32) || in_band(h, 2.575f32, 2.94f32) || in_band(h, 3.47f32, 3.60f32) {
+            return MAT_GOLD
+        }
+        return MAT_IVORY
+    }
+    if kind == KIND_QUEEN {
+        if in_band(h, 0.30f32, 0.50f32) || in_band(h, 2.42f32, 2.74f32) || in_band(h, 3.38f32, 3.52f32) {
+            return MAT_GOLD
+        }
+        return MAT_IVORY
+    }
+    if kind == KIND_BISHOP {
+        if in_band(h, 0.30f32, 0.50f32) || in_band(h, 2.13f32, 2.41f32) || in_band(h, 3.38f32, 3.48f32) {
+            return MAT_GOLD
+        }
+        return MAT_IVORY
+    }
+    if kind == KIND_KNIGHT {
+        if in_band(h, 0.30f32, 0.50f32) || in_band(h, 0.73f32, 0.82f32) {
+            return MAT_GOLD
+        }
+        return MAT_IVORY
+    }
+    if kind == KIND_ROOK {
+        if in_band(h, 0.31f32, 0.50f32) || in_band(h, 2.60f32, 2.87f32) {
+            return MAT_GOLD
+        }
+        return MAT_IVORY
+    }
+    if kind == KIND_PAWN {
+        if in_band(h, 0.29f32, 0.49f32) || in_band(h, 1.40f32, 1.66f32) {
+            return MAT_GOLD
+        }
+        return MAT_IVORY
+    }
+    MAT_IVORY
+}
+
+/// Cheap profile-space occlusion: a ring is darker when an overhang sits above it.
+priv fn ring_ao(r: [f32], y: [f32], count: u64, i: u64) -> f32 {
+    let reach = 0.42f32
+    let occ = 0.0f32
+    let j = i + SUBS
+    while j < count {
+        let dy = y[j] - y[i]
+        if dy > reach { break }
+        let dr = r[j] - r[i]
+        if dr > 0.0f32 {
+            occ += dr * (1.0f32 - dy / reach)
+        }
+        j += SUBS
+    }
+    std.f32.clamp(1.0f32 - occ * 1.7f32, 0.46f32, 1.0f32)
+}
+
+priv fn write_vertex(
+    mut out: [f32], at: u64,
+    px: f32, py: f32, pz: f32,
+    nx: f32, ny: f32, nz: f32,
+    mat: f32, ao: f32,
+) {
+    if at + VERTEX_STRIDE > out.len() { return }
+    out[at] = px
+    out[at + 1u64] = py
+    out[at + 2u64] = pz
+    out[at + 3u64] = nx
+    out[at + 4u64] = ny
+    out[at + 5u64] = nz
+    out[at + 6u64] = mat
+    out[at + 7u64] = ao
+}
+
+priv fn write_index(mut out: [u32], at: u64, value: u64) {
+    if at < out.len() { out[at] = value.to_u32() }
+}
+
+priv fn pack_counts(verts: u64, indices: u64) -> u64 {
+    (verts << 32u64) | (indices & 0xffff_ffffu64)
+}

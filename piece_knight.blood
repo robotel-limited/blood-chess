@@ -1,0 +1,245 @@
+namespace bloodchess
+
+priv const EDGE_A: [u32; 12] = [0u32, 2u32, 4u32, 6u32, 0u32, 1u32, 4u32, 5u32, 0u32, 1u32, 2u32, 3u32]
+priv const EDGE_B: [u32; 12] = [1u32, 3u32, 5u32, 7u32, 2u32, 3u32, 6u32, 7u32, 4u32, 5u32, 6u32, 7u32]
+priv const CORNER_X: [f32; 8] = [0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0]
+priv const CORNER_Y: [f32; 8] = [0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 1.0, 1.0]
+priv const CORNER_Z: [f32; 8] = [0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0]
+
+priv fn smin(a: f32, b: f32, k: f32) -> f32 {
+    let h = std.f32.max(k - std.f32.abs(a - b), 0.0f32) / k
+    std.f32.min(a, b) - h * h * k * 0.25f32
+}
+
+priv fn sd_sphere(x: f32, y: f32, z: f32, cx: f32, cy: f32, cz: f32, r: f32) -> f32 {
+    let dx = x - cx
+    let dy = y - cy
+    let dz = z - cz
+    std.f32.sqrt(dx * dx + dy * dy + dz * dz) - r
+}
+
+priv fn sd_ellipsoid(
+    x: f32, y: f32, z: f32,
+    cx: f32, cy: f32, cz: f32,
+    rx: f32, ry: f32, rz: f32,
+) -> f32 {
+    let qx = (x - cx) / rx
+    let qy = (y - cy) / ry
+    let qz = (z - cz) / rz
+    let k0 = std.f32.sqrt(qx * qx + qy * qy + qz * qz)
+    (k0 - 1.0f32) * std.f32.min(rx, std.f32.min(ry, rz))
+}
+
+priv fn sd_ear(x: f32, y: f32, z: f32, side: f32) -> f32 {
+    let z0 = 0.155f32 * side
+    let d = sd_sphere(x, y, z, 0.0, 2.98, z0, 0.12f32)
+    let d = smin(d, sd_sphere(x, y, z, 0.02, 3.14, z0 * 1.03f32, 0.10f32), 0.06f32)
+    let d = smin(d, sd_sphere(x, y, z, 0.04, 3.28, z0 * 1.08f32, 0.078f32), 0.06f32)
+    let d = smin(d, sd_sphere(x, y, z, 0.055, 3.40, z0 * 1.13f32, 0.056f32), 0.06f32)
+    smin(d, sd_sphere(x, y, z, 0.065, 3.49, z0 * 1.17f32, 0.04f32), 0.06f32)
+}
+
+/// Signed-distance sculpture of the knight: negative inside, smooth-blended blobs.
+priv fn knight_sdf(x: f32, y: f32, z: f32) -> f32 {
+    let d = sd_ellipsoid(x, y, z, 0.02, 1.12, 0.0, 0.47, 0.41, 0.30)
+    let d = smin(d, sd_ellipsoid(x, y, z, 0.12, 1.56, 0.0, 0.40, 0.52, 0.29), 0.14)
+    // back of the neck, blended wide so the crest stays smooth
+    let d = smin(d, sd_sphere(x, y, z, -0.18, 1.72, 0.0, 0.27), 0.20)
+    let d = smin(d, sd_sphere(x, y, z, -0.22, 2.08, 0.0, 0.25), 0.20)
+    let d = smin(d, sd_sphere(x, y, z, -0.22, 2.42, 0.0, 0.22), 0.18)
+    let d = smin(d, sd_sphere(x, y, z, -0.12, 2.70, 0.0, 0.20), 0.16)
+    // front of the neck
+    let d = smin(d, sd_sphere(x, y, z, 0.02, 1.90, 0.0, 0.335), 0.14)
+    let d = smin(d, sd_sphere(x, y, z, -0.04, 2.17, 0.0, 0.315), 0.14)
+    let d = smin(d, sd_sphere(x, y, z, -0.06, 2.43, 0.0, 0.30), 0.14)
+    let d = smin(d, sd_sphere(x, y, z, -0.01, 2.65, 0.0, 0.29), 0.14)
+    // head, cheek and jaw
+    let d = smin(d, sd_ellipsoid(x, y, z, 0.20, 2.78, 0.0, 0.42, 0.35, 0.31), 0.14)
+    let d = smin(d, sd_ellipsoid(x, y, z, 0.28, 2.47, 0.0, 0.37, 0.27, 0.27), 0.14)
+    // rounded muzzle sloping forward and down
+    let d = smin(d, sd_sphere(x, y, z, 0.40, 2.67, 0.0, 0.255), 0.12)
+    let d = smin(d, sd_sphere(x, y, z, 0.53, 2.59, 0.0, 0.23), 0.11)
+    let d = smin(d, sd_sphere(x, y, z, 0.66, 2.52, 0.0, 0.21), 0.10)
+    let d = smin(d, sd_sphere(x, y, z, 0.78, 2.46, 0.0, 0.195), 0.10)
+    let d = smin(d, sd_ellipsoid(x, y, z, 0.85, 2.43, 0.0, 0.175, 0.165, 0.205), 0.10)
+    // lower lip and jaw mass
+    let d = smin(d, sd_sphere(x, y, z, 0.52, 2.37, 0.0, 0.19), 0.10)
+    // two ears
+    let ears = smin(sd_ear(x, y, z, 1.0f32), sd_ear(x, y, z, -1.0f32), 0.035f32)
+    smin(d, ears, 0.10f32)
+}
+
+priv fn emit_quad(
+    mut indices: [u32], at: u64, mut count: u64,
+    a: u32, b: u32, c: u32, d: u32, flip: bool,
+) {
+    if a == 0u32 || b == 0u32 || c == 0u32 || d == 0u32 { return }
+    let va = a.to_u64()
+    let vb = b.to_u64()
+    let vc = c.to_u64()
+    let vd = d.to_u64()
+    if flip {
+        write_index(mut indices, at + count, va)
+        write_index(mut indices, at + count + 1u64, vd)
+        write_index(mut indices, at + count + 2u64, vc)
+        write_index(mut indices, at + count + 3u64, va)
+        write_index(mut indices, at + count + 4u64, vc)
+        write_index(mut indices, at + count + 5u64, vb)
+    } else {
+        write_index(mut indices, at + count, va)
+        write_index(mut indices, at + count + 1u64, vb)
+        write_index(mut indices, at + count + 2u64, vc)
+        write_index(mut indices, at + count + 3u64, va)
+        write_index(mut indices, at + count + 4u64, vc)
+        write_index(mut indices, at + count + 5u64, vd)
+    }
+    count += 6u64
+}
+
+/// Naive surface nets over the knight SDF: smooth, closed, rounded surface.
+priv fn build_knight_body(
+    mut verts: [f32], mut indices: [u32],
+    v_start: u64, i_start: u64,
+) -> (u64, u64) {
+    let sx = SDF_NX + 1u64
+    let sy = SDF_NY + 1u64
+    let sz = SDF_NZ + 1u64
+    let sample_count = sx * sy * sz
+    let cell_count = SDF_NX * SDF_NY * SDF_NZ
+    let vals = Vec.filled<f32>(sample_count, 0.0f32)
+    let maps = Vec.filled<u32>(cell_count, 0u32)
+
+    for k in 0..sz {
+        let z = SDF_Z0 + k.to_f32() * SDF_H
+        for j in 0..sy {
+            let y = SDF_Y0 + j.to_f32() * SDF_H
+            let row = (k * sy + j) * sx
+            for i in 0..sx {
+                let x = SDF_X0 + i.to_f32() * SDF_H
+                vals[row + i] = knight_sdf(x, y, z)
+            }
+        }
+    }
+
+    let vcount = 0u64
+    for k in 0..SDF_NZ {
+        let z0 = SDF_Z0 + k.to_f32() * SDF_H
+        for j in 0..SDF_NY {
+            let y0 = SDF_Y0 + j.to_f32() * SDF_H
+            for i in 0..SDF_NX {
+                let x0 = SDF_X0 + i.to_f32() * SDF_H
+                let base = (k * sy + j) * sx + i
+                let s = sy * sx
+                let cv: [f32; 8] = [
+                    vals[base], vals[base + 1u64],
+                    vals[base + sx], vals[base + sx + 1u64],
+                    vals[base + s], vals[base + s + 1u64],
+                    vals[base + s + sx], vals[base + s + sx + 1u64],
+                ]
+                let any_neg = cv[0] < 0.0f32 || cv[1] < 0.0f32 || cv[2] < 0.0f32 || cv[3] < 0.0f32
+                    || cv[4] < 0.0f32 || cv[5] < 0.0f32 || cv[6] < 0.0f32 || cv[7] < 0.0f32
+                let any_pos = cv[0] >= 0.0f32 || cv[1] >= 0.0f32 || cv[2] >= 0.0f32 || cv[3] >= 0.0f32
+                    || cv[4] >= 0.0f32 || cv[5] >= 0.0f32 || cv[6] >= 0.0f32 || cv[7] >= 0.0f32
+                if !(any_neg && any_pos) { continue }
+                let px = 0.0f32
+                let py = 0.0f32
+                let pz = 0.0f32
+                let hits = 0u64
+                for e in 0..12u64 {
+                    let ca = EDGE_A[e].to_u64()
+                    let cb = EDGE_B[e].to_u64()
+                    let va = cv[ca]
+                    let vb = cv[cb]
+                    if (va < 0.0f32) != (vb < 0.0f32) {
+                        let t = va / (va - vb)
+                        px += CORNER_X[ca] + t * (CORNER_X[cb] - CORNER_X[ca])
+                        py += CORNER_Y[ca] + t * (CORNER_Y[cb] - CORNER_Y[ca])
+                        pz += CORNER_Z[ca] + t * (CORNER_Z[cb] - CORNER_Z[ca])
+                        hits += 1u64
+                    }
+                }
+                if hits == 0u64 { continue }
+                let inv = 1.0f32 / hits.to_f32()
+                let wx = x0 + px * inv * SDF_H
+                let wy = y0 + py * inv * SDF_H
+                let wz = z0 + pz * inv * SDF_H
+
+                let eps = 0.008f32
+                let gx = knight_sdf(wx + eps, wy, wz) - knight_sdf(wx - eps, wy, wz)
+                let gy = knight_sdf(wx, wy + eps, wz) - knight_sdf(wx, wy - eps, wz)
+                let gz = knight_sdf(wx, wy, wz + eps) - knight_sdf(wx, wy, wz - eps)
+                let gl = std.f32.sqrt(gx * gx + gy * gy + gz * gz)
+                let nx = if gl > 0.000001f32 { gx / gl } else { 0.0f32 }
+                let ny = if gl > 0.000001f32 { gy / gl } else { 1.0f32 }
+                let nz = if gl > 0.000001f32 { gz / gl } else { 0.0f32 }
+
+                let a1 = knight_sdf(wx + nx * 0.07f32, wy + ny * 0.07f32, wz + nz * 0.07f32)
+                let a2 = knight_sdf(wx + nx * 0.18f32, wy + ny * 0.18f32, wz + nz * 0.18f32)
+                let a3 = knight_sdf(wx + nx * 0.34f32, wy + ny * 0.34f32, wz + nz * 0.34f32)
+                let occ = std.f32.max(0.0f32, 0.10f32 - a1) * 1.5f32
+                    + std.f32.max(0.0f32, 0.10f32 - a2) * 1.0f32
+                    + std.f32.max(0.0f32, 0.10f32 - a3) * 0.6f32
+                let ao = std.f32.clamp(1.0f32 - occ, 0.45f32, 1.0f32)
+
+                let at = (v_start + vcount) * VERTEX_STRIDE
+                write_vertex(mut verts, at, wx, wy, wz, nx, ny, nz, MAT_IVORY, ao)
+                maps[(k * SDF_NY + j) * SDF_NX + i] = (v_start + vcount).to_u32()
+                vcount += 1u64
+            }
+        }
+    }
+
+    let icount = 0u64
+    // X edges
+    for k in 1..SDF_NZ {
+        for j in 1..SDF_NY {
+            for i in 0..SDF_NX {
+                let base = (k * sy + j) * sx + i
+                let v0 = vals[base]
+                let v1 = vals[base + 1u64]
+                if (v0 < 0.0f32) == (v1 < 0.0f32) { continue }
+                let a = maps[((k - 1u64) * SDF_NY + (j - 1u64)) * SDF_NX + i]
+                let b = maps[((k - 1u64) * SDF_NY + j) * SDF_NX + i]
+                let c = maps[(k * SDF_NY + j) * SDF_NX + i]
+                let d = maps[(k * SDF_NY + (j - 1u64)) * SDF_NX + i]
+                emit_quad(mut indices, i_start, mut icount, a, b, c, d, v0 >= 0.0f32)
+            }
+        }
+    }
+    // Y edges
+    for k in 1..SDF_NZ {
+        for j in 0..SDF_NY {
+            for i in 1..SDF_NX {
+                let base = (k * sy + j) * sx + i
+                let v0 = vals[base]
+                let v1 = vals[base + sx]
+                if (v0 < 0.0f32) == (v1 < 0.0f32) { continue }
+                let a = maps[((k - 1u64) * SDF_NY + j) * SDF_NX + (i - 1u64)]
+                let b = maps[((k - 1u64) * SDF_NY + j) * SDF_NX + i]
+                let c = maps[(k * SDF_NY + j) * SDF_NX + i]
+                let d = maps[(k * SDF_NY + j) * SDF_NX + (i - 1u64)]
+                emit_quad(mut indices, i_start, mut icount, a, b, c, d, v0 < 0.0f32)
+            }
+        }
+    }
+    // Z edges
+    for k in 0..SDF_NZ {
+        for j in 1..SDF_NY {
+            for i in 1..SDF_NX {
+                let base = (k * sy + j) * sx + i
+                let v0 = vals[base]
+                let v1 = vals[base + sy * sx]
+                if (v0 < 0.0f32) == (v1 < 0.0f32) { continue }
+                let a = maps[(k * SDF_NY + (j - 1u64)) * SDF_NX + (i - 1u64)]
+                let b = maps[(k * SDF_NY + (j - 1u64)) * SDF_NX + i]
+                let c = maps[(k * SDF_NY + j) * SDF_NX + i]
+                let d = maps[(k * SDF_NY + j) * SDF_NX + (i - 1u64)]
+                emit_quad(mut indices, i_start, mut icount, a, b, c, d, v0 >= 0.0f32)
+            }
+        }
+    }
+
+    (vcount, icount)
+}
+
+// ---------------------------------------------------------------- board
