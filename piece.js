@@ -20,7 +20,7 @@ function fatal(message) {
   throw new Error(message);
 }
 
-if (!gl) fatal('Acest browser nu are WebGL2.\nÎncearcă Chrome, Firefox sau Safari recent.');
+if (!gl) fatal('This browser does not support WebGL2.\nTry a recent Chrome, Firefox, or Safari.');
 
 const TONEMAP = `
 const float PI = 3.14159265359;
@@ -431,7 +431,7 @@ try {
   hlU = uniforms(hlProgram, ['uViewProj', 'uCenter', 'uSize', 'uColor', 'uShape', 'uTime']);
 } catch (err) {
   console.error(err);
-  fatal('Eroare la compilarea shader-elor:\n' + (err && err.message ? err.message : err));
+  fatal('Error compiling shaders:\n' + (err && err.message ? err.message : err));
 }
 
 function perspective(fovy, aspect, near, far) {
@@ -571,12 +571,12 @@ let moveAnim = null;
 const undoStack = [];
 
 const PIECES = [
-  { kind: 0, name: 'Regele', baseR: 1.00, height: 4.20 },
-  { kind: 1, name: 'Dama', baseR: 0.98, height: 3.83 },
-  { kind: 2, name: 'Nebunul', baseR: 0.89, height: 3.75 },
-  { kind: 3, name: 'Calul', baseR: 0.95, height: 3.44 },
-  { kind: 4, name: 'Turnul', baseR: 0.93, height: 3.20 },
-  { kind: 5, name: 'Pionul', baseR: 0.81, height: 2.25 },
+  { kind: 0, name: 'King', baseR: 1.00, height: 4.20 },
+  { kind: 1, name: 'Queen', baseR: 0.98, height: 3.83 },
+  { kind: 2, name: 'Bishop', baseR: 0.89, height: 3.75 },
+  { kind: 3, name: 'Knight', baseR: 0.95, height: 3.44 },
+  { kind: 4, name: 'Rook', baseR: 0.93, height: 3.20 },
+  { kind: 5, name: 'Pawn', baseR: 0.81, height: 2.25 },
 ];
 const LINEUP_ORDER = [5, 4, 3, 2, 1, 0];
 const BACK_RANK = [4, 3, 2, 1, 0, 2, 3, 4];
@@ -622,7 +622,7 @@ function createShadowMap() {
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   gl.bindTexture(gl.TEXTURE_2D, null);
   if (status !== gl.FRAMEBUFFER_COMPLETE) {
-    throw new Error('Framebuffer-ul pentru umbre nu este complet (0x' + status.toString(16) + ').');
+    throw new Error('The shadow framebuffer is not complete (0x' + status.toString(16) + ').');
   }
 }
 
@@ -792,14 +792,14 @@ function selectPiece(mode, kind) {
   updateUndoButton();
   if (mode !== 'board') cancelAi();
   if (mode === 'board') {
-    titleEl.textContent = 'Tabla de șah';
+    titleEl.textContent = 'Chessboard';
     updateBoardLede();
   } else if (mode === 'all') {
-    titleEl.textContent = 'Piesele';
-    ledeEl.textContent = 'Setul complet: șase piese de șah generate procedural în Blood, randate în timp real cu WebGL2.';
+    titleEl.textContent = 'Pieces';
+    ledeEl.textContent = 'The full set: six chess pieces procedurally generated in Blood and rendered in real time with WebGL2.';
   } else {
     titleEl.textContent = PIECES[kind].name;
-    ledeEl.textContent = 'Piesă generată procedural în Blood, randată în timp real cu WebGL2.';
+    ledeEl.textContent = 'Piece procedurally generated in Blood and rendered in real time with WebGL2.';
   }
   cameraForMode(false);
   view.lastInteract = performance.now();
@@ -1028,43 +1028,43 @@ function refreshGameInfo() {
 
 function updateBoardLede() {
   if (view.mode !== 'board') return;
-  const humanName = humanSide === 0 ? 'albul' : 'negrul';
-  const aiName = humanSide === 0 ? 'negrul' : 'albul';
+  const humanName = humanSide === 0 ? 'White' : 'Black';
+  const aiName = humanSide === 0 ? 'Black' : 'White';
   ledeEl.textContent = aiLevel > 0
-    ? `Joci cu ${humanName}; calculatorul mută ${aiName}. Click pe o piesă pentru mutările legale, apoi pe o casetă luminată.`
-    : `Joci cu ${humanName}. Click pe o piesă pentru a-i vedea mutările legale, apoi click pe o casetă luminată pentru a muta.`;
+    ? `You play ${humanName}; the computer moves ${aiName}. Click a piece for its legal moves, then a highlighted square.`
+    : `You play ${humanName}. Click a piece to see its legal moves, then click a highlighted square to move.`;
 }
 
 function updateStatus() {
   refreshGameInfo();
-  let text = gameSide === 0 ? 'Alb la mutare' : 'Negru la mutare';
+  let text = gameSide === 0 ? 'White to move' : 'Black to move';
   let state = '';
   if (moveAnim && moveAnim.ai) {
-    text = 'Calculatorul mută…';
+    text = 'Computer is moving…';
     state = 'thinking';
   } else if (gameStatus === 1) {
-    text = 'Mat — câștigă albul';
+    text = 'Checkmate — White wins';
     state = 'over';
   } else if (gameStatus === 2) {
-    text = 'Mat — câștigă negrul';
+    text = 'Checkmate — Black wins';
     state = 'over';
   } else if (gameStatus === 3) {
-    text = 'Remiză — rege blocat';
+    text = 'Draw — stalemate';
     state = 'over';
   } else if (gameStatus === 4) {
-    text = 'Remiză — repetiție de 3 ori';
+    text = 'Draw — threefold repetition';
     state = 'over';
   } else if (gameStatus === 5) {
-    text = 'Remiză — 50 de mutări';
+    text = 'Draw — fifty-move rule';
     state = 'over';
   } else if (gameStatus === 6) {
-    text = 'Remiză — material insuficient';
+    text = 'Draw — insufficient material';
     state = 'over';
   } else if (aiThinking && gameSide === aiSide) {
-    text = 'Calculatorul gândește…';
+    text = 'Computer is thinking…';
     state = 'thinking';
   } else if (inCheck) {
-    text = gameSide === 0 ? 'Albul este în șah' : 'Negrul este în șah';
+    text = gameSide === 0 ? 'White is in check' : 'Black is in check';
     state = 'check';
   }
   statusEl.textContent = text;
@@ -1742,14 +1742,14 @@ function frame(now) {
     render(now);
   } catch (err) {
     console.error(err);
-    fatal('Eroare la randare: ' + (err && err.message ? err.message : err));
+    fatal('Render error: ' + (err && err.message ? err.message : err));
   }
   requestAnimationFrame(frame);
 }
 
 async function boot() {
   const res = await fetch('./piece.wasm');
-  if (!res.ok) fatal('Nu pot încărca piece.wasm (HTTP ' + res.status + ').\nRulează pagina printr-un server local.');
+  if (!res.ok) fatal('Could not load piece.wasm (HTTP ' + res.status + ').\nRun the page through a local server.');
   const bytes = await res.arrayBuffer();
   const { instance } = await WebAssembly.instantiate(bytes, {});
   wasm = instance.exports;
@@ -1760,13 +1760,13 @@ async function boot() {
   const vFloats = maxV * 8;
   const vPtr = wasm.blood_alloc(vFloats * 4, 16) >>> 0;
   const iPtr = wasm.blood_alloc(maxI * 4, 16) >>> 0;
-  if (!vPtr || !iPtr) fatal('Alocarea memoriei Wasm a eșuat.');
+  if (!vPtr || !iPtr) fatal('Failed to allocate Wasm memory.');
 
   const gameSize = wasm.game_size() >>> 0;
   gameStatePtr = wasm.blood_alloc(gameSize, 16) >>> 0;
   boardBufPtr = wasm.blood_alloc(64, 16) >>> 0;
   movesBufPtr = wasm.blood_alloc(64, 16) >>> 0;
-  if (!gameStatePtr || !boardBufPtr || !movesBufPtr) fatal('Alocarea stării de joc a eșuat.');
+  if (!gameStatePtr || !boardBufPtr || !movesBufPtr) fatal('Failed to allocate the game state.');
   wasm.game_reset(gameStatePtr, 1);
 
   boardTop = wasm.board_top();
@@ -1782,7 +1782,7 @@ async function boot() {
     const packed = wasm.piece_build(kind, vPtr, vFloats, iPtr, maxI);
     const vCount = Number(packed >> 32n);
     const iCount = Number(packed & 0xffffffffn);
-    if (!vCount || !iCount) fatal('Generarea piesei ' + kind + ' a eșuat.');
+    if (!vCount || !iCount) fatal('Failed to generate piece ' + kind + '.');
     const vertices = new Float32Array(wasm.memory.buffer, vPtr, vCount * 8).slice();
     const indices = new Uint32Array(wasm.memory.buffer, iPtr, iCount).slice();
     pieceMeshes.push(createPieceGeometry(vertices, indices));
@@ -1792,7 +1792,7 @@ async function boot() {
   const boardPacked = wasm.board_build(vPtr, vFloats, iPtr, maxI);
   const boardVerts = Number(boardPacked >> 32n);
   const boardIndices = Number(boardPacked & 0xffffffffn);
-  if (!boardVerts || !boardIndices) fatal('Generarea tablei de șah a eșuat.');
+  if (!boardVerts || !boardIndices) fatal('Failed to generate the chessboard.');
   const boardVertices = new Float32Array(wasm.memory.buffer, vPtr, boardVerts * 8).slice();
   const boardIndicesArr = new Uint32Array(wasm.memory.buffer, iPtr, boardIndices).slice();
   boardMesh = createPieceGeometry(boardVertices, boardIndicesArr);
@@ -1820,5 +1820,5 @@ async function boot() {
 
 boot().catch((err) => {
   console.error(err);
-  if (fatalEl.hidden) fatal('Nu am putut porni scena:\n' + (err && err.message ? err.message : err));
+  if (fatalEl.hidden) fatal('Could not start the scene:\n' + (err && err.message ? err.message : err));
 });

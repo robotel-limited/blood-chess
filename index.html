@@ -1,66 +1,66 @@
 <!doctype html>
-<html lang="ro">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#05070c">
-<title>Tabla de șah — Blood Chess 3D</title>
+<title>Chessboard — Blood Chess 3D</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23070a12'/%3E%3Cpath d='M16 2l2 5h4v4h-4v11h-4V11H10V7h4z' fill='%23d8b36a'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="./style.css?v=9b2803e">
 </head>
 <body>
-<canvas id="scene" aria-label="Tablă de șah 3D cu piese, generate procedural în Blood"></canvas>
+<canvas id="scene" aria-label="3D chessboard with pieces procedurally generated in Blood"></canvas>
 
 <header class="brand">
-  <p class="eyebrow">Blood Chess <span>·</span> studiu 3D</p>
-  <h1 id="pieceTitle">Tabla de șah</h1>
-  <p class="lede" id="pieceLede">Joci cu albul; calculatorul mută negrul. Click pe o piesă pentru mutările legale, apoi pe o casetă luminată.</p>
-  <nav class="pieces" aria-label="Alege vederea">
-    <button type="button" data-kind="board" class="active">Tabla de șah</button>
-    <button type="button" data-kind="all">Toate piesele</button>
-    <button type="button" data-kind="5">Pion</button>
-    <button type="button" data-kind="4">Turn</button>
-    <button type="button" data-kind="3">Cal</button>
-    <button type="button" data-kind="2">Nebun</button>
-    <button type="button" data-kind="1">Damă</button>
-    <button type="button" data-kind="0">Rege</button>
+  <p class="eyebrow">Blood Chess <span>·</span> 3D study</p>
+  <h1 id="pieceTitle">Chessboard</h1>
+  <p class="lede" id="pieceLede">You play White; the computer moves Black. Click a piece for its legal moves, then a highlighted square.</p>
+  <nav class="pieces" aria-label="Choose view">
+    <button type="button" data-kind="board" class="active">Chessboard</button>
+    <button type="button" data-kind="all">All pieces</button>
+    <button type="button" data-kind="5">Pawn</button>
+    <button type="button" data-kind="4">Rook</button>
+    <button type="button" data-kind="3">Knight</button>
+    <button type="button" data-kind="2">Bishop</button>
+    <button type="button" data-kind="1">Queen</button>
+    <button type="button" data-kind="0">King</button>
   </nav>
 </header>
 
 <div class="controls">
   <div class="segmented" id="themeGroup" role="group" aria-label="Material">
-    <button type="button" data-theme="ivory" class="active">Fildeș</button>
-    <button type="button" data-theme="ebony">Abanos</button>
+    <button type="button" data-theme="ivory" class="active">Ivory</button>
+    <button type="button" data-theme="ebony">Ebony</button>
   </div>
-  <div class="segmented" id="sideGroup" role="group" aria-label="Culoarea ta">
-    <button type="button" data-side="0" class="active">Alb</button>
-    <button type="button" data-side="1">Negru</button>
+  <div class="segmented" id="sideGroup" role="group" aria-label="Your side">
+    <button type="button" data-side="0" class="active">White</button>
+    <button type="button" data-side="1">Black</button>
   </div>
-  <label class="toggle level-toggle" id="levelWrap" title="Nivel calculator">
-    <span class="tag">Calculator</span>
-    <select id="levelSelect" class="level-select" aria-label="Nivel calculator">
-      <option value="0">Oprit</option>
-      <option value="1">Ușor</option>
-      <option value="2" selected>Mediu</option>
-      <option value="3">Greu</option>
+  <label class="toggle level-toggle" id="levelWrap" title="Computer level">
+    <span class="tag">Computer</span>
+    <select id="levelSelect" class="level-select" aria-label="Computer level">
+      <option value="0">Off</option>
+      <option value="1">Easy</option>
+      <option value="2" selected>Medium</option>
+      <option value="3">Hard</option>
     </select>
   </label>
-  <button type="button" id="undoBtn" class="toggle" disabled title="Anulează ultima mutare">Undo</button>
-  <button type="button" id="resetBtn" class="toggle">Joc nou</button>
+  <button type="button" id="undoBtn" class="toggle" disabled title="Undo the last move">Undo</button>
+  <button type="button" id="resetBtn" class="toggle">New game</button>
   <button type="button" id="spinBtn" class="toggle" aria-pressed="false">
-    <span class="dot"></span>Rotire
+    <span class="dot"></span>Spin
   </button>
 </div>
 
-<div class="status" id="status" aria-live="polite">Alb la mutare</div>
+<div class="status" id="status" aria-live="polite">White to move</div>
 
 <footer class="hint">
-  <span>click pe o piesă</span><span class="sep">·</span><span>trage pentru rotire</span><span class="sep">·</span><span>scroll pentru zoom</span>
+  <span>click a piece</span><span class="sep">·</span><span>drag to rotate</span><span class="sep">·</span><span>scroll to zoom</span>
 </footer>
 
-<div id="loading" class="loading"><span>se așează piesele pe tablă…</span></div>
+<div id="loading" class="loading"><span>setting up the pieces on the board…</span></div>
 <div id="fatal" class="fatal" hidden></div>
 
-<script type="module" src="./piece.js?v=king90"></script>
+<script type="module" src="./piece.js?v=english1"></script>
 </body>
 </html>
