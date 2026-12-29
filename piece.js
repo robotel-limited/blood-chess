@@ -179,6 +179,7 @@ uniform vec3 uRimColor;
 uniform float uShadowOn;
 uniform float uTheme;
 uniform float uDim;
+uniform float uHighlight;
 out vec4 outColor;
 ${TONEMAP}
 ${SHADING}
@@ -217,6 +218,10 @@ void main() {
     metal = 0.0;
   }
 
+  albedo = mix(albedo, vec3(1.0, 0.79, 0.16), uHighlight * 0.92);
+  metal *= 1.0 - uHighlight * 0.65;
+  rough = mix(rough, 0.44, uHighlight * 0.85);
+
   vec3 F0 = mix(vec3(0.045), albedo, metal);
   vec3 diffuseColor = albedo * (1.0 - metal);
 
@@ -244,6 +249,7 @@ void main() {
 
   color += kd * diffuseColor * envDiff * ao * 0.9;
   color += envSpec * ao * mix(0.72, 1.0, shadow);
+  color += vec3(1.0, 0.68, 0.12) * uHighlight * 0.34;
 
   color *= uDim;
   outColor = vec4(finish(color), 1.0);
@@ -418,7 +424,7 @@ try {
   objU = uniforms(objProgram, [
     'uViewProj', 'uModel', 'uNormalMat', 'uCamPos',
     'uKeyDir', 'uKeyColor', 'uFillDir', 'uFillColor', 'uRimDir', 'uRimColor',
-    'uShadowOn', 'uTheme', 'uDim', 'uLightVP', 'uShadowMap',
+    'uShadowOn', 'uTheme', 'uDim', 'uHighlight', 'uLightVP', 'uShadowMap',
   ]);
   groundU = uniforms(groundProgram, ['uViewProj', 'uCamPos', 'uKeyDir', 'uLightVP', 'uShadowMap', 'uBases', 'uBoardMode']);
   depthU = uniforms(depthProgram, ['uLightVP', 'uModel']);
@@ -553,6 +559,13 @@ const AI_SIDE = 1;
 let aiLevel = 2;
 let aiTimer = null;
 let aiThinking = false;
+
+const MOVE_TINT_MS = 220;
+const MOVE_SLIDE_MS = 480;
+const MOVE_FADE_MS = 260;
+const MOVE_TOTAL_MS = MOVE_TINT_MS + MOVE_SLIDE_MS + MOVE_FADE_MS;
+const MOVE_LIFT = 0.55;
+let moveAnim = null;
 
 const PIECES = [
   { kind: 0, name: 'Regele', baseR: 1.00, height: 4.20 },
@@ -758,6 +771,7 @@ function cameraForMode(snap) {
 function selectPiece(mode, kind) {
   view.mode = mode;
   if (mode === 'single') view.kind = kind;
+  if (mode !== 'board' && moveAnim) finishMoveAnim();
   clearSelection();
   const activeKind = mode === 'all' ? 'all' : mode === 'board' ? 'board' : String(kind);
   for (const button of pieceButtons) {
@@ -781,14 +795,16 @@ function selectPiece(mode, kind) {
   view.lastInteract = performance.now();
 }
 
-function boardItems() {
+function boardItems(now) {
   const items = [];
   const sq = boardSquare;
   const yawW = Math.PI / 2;
   const yawB = -Math.PI / 2;
+  const anim = animState(now);
   for (let s = 0; s < 64; s++) {
     const code = cells[s];
     if (code === CELL_EMPTY) continue;
+    if (anim && moveAnim.fromSet.has(s)) continue;
     const kind = code & 7;
     const color = (code & 8) !== 0 ? 1 : 0;
     const file = s % 8;
@@ -804,11 +820,35 @@ function boardItems() {
       baseR: PIECES[kind].baseR * BOARD_PIECE_SCALE,
     });
   }
+  if (anim) {
+    for (const m of moveAnim.moves) {
+      const ff = m.from % 8;
+      const fr = (m.from - ff) / 8;
+      const tf = m.to % 8;
+      const tr = (m.to - tf) / 8;
+      const x0 = (ff - 3.5) * sq;
+      const z0 = (fr - 3.5) * sq;
+      const x1 = (tf - 3.5) * sq;
+      const z1 = (tr - 3.5) * sq;
+      items.push({
+        kind: m.kind,
+        sq: m.to,
+        x: x0 + (x1 - x0) * anim.t,
+        y: boardTop + anim.lift,
+        z: z0 + (z1 - z0) * anim.t,
+        yaw: m.color === 0 ? yawW : yawB,
+        theme: m.color,
+        scale: BOARD_PIECE_SCALE,
+        baseR: PIECES[m.kind].baseR * BOARD_PIECE_SCALE,
+        highlight: anim.highlight,
+      });
+    }
+  }
   return items;
 }
 
-function currentItems(aspect) {
-  if (view.mode === 'board') return boardItems();
+function currentItems(aspect, now) {
+  if (view.mode === 'board') return boardItems(now);
   if (view.mode === 'single') {
     const p = PIECES[view.kind];
     return [{
@@ -839,10 +879,122 @@ function currentItems(aspect) {
   });
 }
 
+function readBoard() {
+  const out = new Uint8Array(64);
+  wasm.game_board(gameStatePtr, 1, boardBufPtr, 64);
+  out.set(new Uint8Array(wasm.memory.buffer, boardBufPtr, 64));
+  return out;
+}
+
 function syncBoard() {
   if (!wasm) return;
-  wasm.game_board(gameStatePtr, 1, boardBufPtr, 64);
-  cells.set(new Uint8Array(wasm.memory.buffer, boardBufPtr, 64));
+  cells.set(readBoard());
+}
+
+function easeOutCubic(t) {
+  return 1 - Math.pow(1 - t, 3);
+}
+
+function easeInOutCubic(t) {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+}
+
+function animState(now) {
+  if (!moveAnim) return null;
+  const elapsed = Math.max(0, now - moveAnim.start);
+  if (elapsed < MOVE_TINT_MS) {
+    return { t: 0, highlight: easeOutCubic(elapsed / MOVE_TINT_MS), lift: 0 };
+  }
+  const slideEnd = MOVE_TINT_MS + MOVE_SLIDE_MS;
+  if (elapsed < slideEnd) {
+    const u = (elapsed - MOVE_TINT_MS) / MOVE_SLIDE_MS;
+    return {
+      t: easeInOutCubic(u),
+      highlight: 1,
+      lift: Math.sin(Math.PI * u) * MOVE_LIFT,
+    };
+  }
+  const u = Math.min(1, (elapsed - slideEnd) / MOVE_FADE_MS);
+  return { t: 1, highlight: 1 - easeOutCubic(u), lift: 0 };
+}
+
+function startMoveAnim(moves, after, ai, onDone) {
+  moveAnim = {
+    moves,
+    fromSet: new Set(moves.map((m) => m.from)),
+    newCells: after,
+    start: performance.now(),
+    ai,
+    onDone,
+  };
+}
+
+function finishMoveAnim() {
+  if (!moveAnim) return;
+  const anim = moveAnim;
+  moveAnim = null;
+  cells.set(anim.newCells);
+  if (anim.onDone) anim.onDone();
+}
+
+function updateMoveAnim(now) {
+  if (moveAnim && now - moveAnim.start >= MOVE_TOTAL_MS) finishMoveAnim();
+}
+
+function findPromotionFrom(before, after, to, usedFrom) {
+  const ncode = after[to];
+  const color = (ncode & 8) !== 0 ? 1 : 0;
+  const tf = to % 8;
+  const tr = (to - tf) / 8;
+  const promoRank = color === 0 ? 0 : 7;
+  if (tr !== promoRank) return -1;
+  const fromRank = color === 0 ? 1 : 6;
+  for (let df = -1; df <= 1; df++) {
+    const ff = tf + df;
+    if (ff < 0 || ff > 7) continue;
+    const from = fromRank * 8 + ff;
+    if (usedFrom.has(from)) continue;
+    const o = before[from];
+    if (o === CELL_EMPTY) continue;
+    if ((o & 7) !== 5) continue;
+    if (((o & 8) !== 0 ? 1 : 0) !== color) continue;
+    if (after[from] === o) continue;
+    return from;
+  }
+  return -1;
+}
+
+function diffMoves(before, after) {
+  const moves = [];
+  const usedFrom = new Set();
+  const unmatchedTo = [];
+  for (let to = 0; to < 64; to++) {
+    if (before[to] === after[to]) continue;
+    const ncode = after[to];
+    if (ncode === CELL_EMPTY) continue;
+    let from = -1;
+    for (let f = 0; f < 64; f++) {
+      if (f === to || usedFrom.has(f)) continue;
+      if (before[f] !== ncode) continue;
+      if (after[f] === before[f]) continue;
+      from = f;
+      break;
+    }
+    if (from >= 0) {
+      usedFrom.add(from);
+      moves.push({ from, to, kind: ncode & 7, color: (ncode & 8) !== 0 ? 1 : 0 });
+    } else {
+      unmatchedTo.push(to);
+    }
+  }
+  for (const to of unmatchedTo) {
+    const from = findPromotionFrom(before, after, to, usedFrom);
+    if (from < 0) continue;
+    usedFrom.add(from);
+    const o = before[from];
+    moves.push({ from, to, kind: o & 7, color: (o & 8) !== 0 ? 1 : 0 });
+  }
+  return moves;
 }
 
 function refreshGameInfo() {
@@ -862,7 +1014,10 @@ function updateStatus() {
   refreshGameInfo();
   let text = gameSide === 0 ? 'Alb la mutare' : 'Negru la mutare';
   let state = '';
-  if (gameStatus === 1) {
+  if (moveAnim && moveAnim.ai) {
+    text = 'Calculatorul mută…';
+    state = 'thinking';
+  } else if (gameStatus === 1) {
     text = 'Mat — câștigă albul';
     state = 'over';
   } else if (gameStatus === 2) {
@@ -906,6 +1061,7 @@ function maybeScheduleAi() {
     clearTimeout(aiTimer);
     aiTimer = null;
   }
+  if (moveAnim) return;
   const active = view.mode === 'board' && aiLevel > 0 && gameStatus === 0 && gameSide === AI_SIDE;
   if (!active) {
     if (aiThinking) {
@@ -918,17 +1074,28 @@ function maybeScheduleAi() {
   updateStatus();
   aiTimer = setTimeout(() => {
     aiTimer = null;
-    if (!wasm || view.mode !== 'board' || aiLevel <= 0 || gameStatus !== 0 || gameSide !== AI_SIDE) {
+    if (!wasm || moveAnim || view.mode !== 'board' || aiLevel <= 0 || gameStatus !== 0 || gameSide !== AI_SIDE) {
       aiThinking = false;
       if (wasm) updateStatus();
       return;
     }
+    const before = cells.slice();
     wasm.game_ai(gameStatePtr, 1, aiLevel);
     aiThinking = false;
     clearSelection();
-    syncBoard();
+    const after = readBoard();
+    const moves = diffMoves(before, after);
+    if (moves.length === 0) {
+      syncBoard();
+      updateStatus();
+      view.lastInteract = performance.now();
+      return;
+    }
+    startMoveAnim(moves, after, true, () => {
+      updateStatus();
+      view.lastInteract = performance.now();
+    });
     updateStatus();
-    view.lastInteract = performance.now();
   }, 240);
 }
 
@@ -958,6 +1125,7 @@ function selectSquare(s) {
 function resetGame() {
   if (!wasm) return;
   cancelAi();
+  moveAnim = null;
   wasm.game_reset(gameStatePtr, 1);
   clearSelection();
   syncBoard();
@@ -1112,7 +1280,7 @@ function pickSquare(clientX, clientY) {
 }
 
 function onBoardClick(clientX, clientY) {
-  if (view.mode !== 'board' || !wasm) return;
+  if (view.mode !== 'board' || !wasm || moveAnim) return;
   if (aiLevel > 0 && gameSide === AI_SIDE) return;
   const s = pickSquare(clientX, clientY);
   view.lastInteract = performance.now();
@@ -1127,12 +1295,24 @@ function onBoardClick(clientX, clientY) {
     }
     for (const target of targetSquares) {
       if (target.sq === s) {
+        const before = cells.slice();
         const moved = wasm.game_move(gameStatePtr, 1, selectedSq, s) >>> 0;
         clearSelection();
         if (moved) {
-          syncBoard();
-          updateStatus();
-          maybeScheduleAi();
+          const after = readBoard();
+          const moves = diffMoves(before, after);
+          if (moves.length > 0) {
+            startMoveAnim(moves, after, false, () => {
+              updateStatus();
+              maybeScheduleAi();
+              view.lastInteract = performance.now();
+            });
+            updateStatus();
+          } else {
+            syncBoard();
+            updateStatus();
+            maybeScheduleAi();
+          }
         }
         return;
       }
@@ -1287,10 +1467,11 @@ function setObjShared(eye, viewProj, lightVP, shadowOn) {
   gl.uniform1i(objU.uShadowMap, 0);
 }
 
-function drawObjMesh(mesh, model, theme) {
+function drawObjMesh(mesh, model, theme, highlight = 0) {
   gl.uniformMatrix4fv(objU.uModel, false, model);
   gl.uniformMatrix3fv(objU.uNormalMat, false, normalMat3(model));
   gl.uniform1f(objU.uTheme, theme);
+  gl.uniform1f(objU.uHighlight, highlight);
   gl.bindVertexArray(mesh.vao);
   gl.drawElements(gl.TRIANGLES, mesh.indexCount, gl.UNSIGNED_INT, 0);
 }
@@ -1346,7 +1527,7 @@ function render(now) {
   const camView = lookAt(eye, target, [0, 1, 0]);
   const viewProj = multiply(proj, camView);
 
-  const items = currentItems(aspect);
+  const items = currentItems(aspect, now);
   const scene = items.map((it) => {
     const rs = multiply(rotationY(it.yaw), scaling(it.scale));
     return { ...it, model: multiply(translation(it.x, it.y, it.z), rs) };
@@ -1455,7 +1636,7 @@ function render(now) {
     drawObjMesh(boardMesh, IDENTITY4, 0);
   }
   for (const item of scene) {
-    drawObjMesh(pieceMeshes[item.kind], item.model, item.theme);
+    drawObjMesh(pieceMeshes[item.kind], item.model, item.theme, item.highlight || 0);
   }
   drawHighlights(viewProj, now);
 
@@ -1470,6 +1651,8 @@ function frame(now) {
   if (!(dt > 0)) dt = 0;
   if (dt > 0.05) dt = 0.05;
 
+  updateMoveAnim(now);
+
   const portrait = isPortrait();
   if (portrait !== lastPortrait) {
     lastPortrait = portrait;
@@ -1477,7 +1660,7 @@ function frame(now) {
   }
 
   const idle = now - view.lastInteract > 1400;
-  const spinTarget = view.autoSpin && !view.dragging && idle && selectedSq < 0 && !aiThinking ? 1 : 0;
+  const spinTarget = view.autoSpin && !view.dragging && idle && selectedSq < 0 && !aiThinking && !moveAnim ? 1 : 0;
   view.spinWeight += (spinTarget - view.spinWeight) * (1 - Math.exp(-dt * 2.2));
   const k = 1 - Math.exp(-dt * 4.2);
   view.azimuth += (view.azimuthTarget - view.azimuth) * k;
