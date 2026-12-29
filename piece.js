@@ -565,7 +565,9 @@ const MOVE_SLIDE_MS = 480;
 const MOVE_FADE_MS = 260;
 const MOVE_TOTAL_MS = MOVE_TINT_MS + MOVE_SLIDE_MS + MOVE_FADE_MS;
 const MOVE_LIFT = 0.55;
+const MAX_UNDO = 256;
 let moveAnim = null;
+const undoStack = [];
 
 const PIECES = [
   { kind: 0, name: 'Regele', baseR: 1.00, height: 4.20 },
@@ -584,6 +586,7 @@ const ledeEl = document.getElementById('pieceLede');
 const themeGroup = document.getElementById('themeGroup');
 const levelWrap = document.getElementById('levelWrap');
 const levelSelect = document.getElementById('levelSelect');
+const undoBtn = document.getElementById('undoBtn');
 const resetBtn = document.getElementById('resetBtn');
 const statusEl = document.getElementById('status');
 const pieceButtons = Array.from(document.querySelectorAll('.pieces [data-kind]'));
@@ -709,7 +712,7 @@ const view = {
   targetYTarget: 0.9,
   targetZ: 0.9,
   targetZTarget: 0.9,
-  autoSpin: true,
+  autoSpin: false,
   theme: 0,
   dragging: false,
   pointerId: null,
@@ -779,7 +782,9 @@ function selectPiece(mode, kind) {
   }
   themeGroup.hidden = mode === 'board';
   levelWrap.hidden = mode !== 'board';
+  undoBtn.hidden = mode !== 'board';
   resetBtn.hidden = mode !== 'board';
+  updateUndoButton();
   if (mode !== 'board') cancelAi();
   if (mode === 'board') {
     titleEl.textContent = 'Tabla de șah';
@@ -889,6 +894,16 @@ function readBoard() {
 function syncBoard() {
   if (!wasm) return;
   cells.set(readBoard());
+}
+
+function snapshotState() {
+  if (!wasm) return null;
+  const size = wasm.game_size() >>> 0;
+  return new Uint8Array(wasm.memory.buffer, gameStatePtr, size).slice();
+}
+
+function updateUndoButton() {
+  undoBtn.disabled = undoStack.length === 0;
 }
 
 function easeOutCubic(t) {
@@ -1126,9 +1141,25 @@ function resetGame() {
   if (!wasm) return;
   cancelAi();
   moveAnim = null;
+  undoStack.length = 0;
   wasm.game_reset(gameStatePtr, 1);
   clearSelection();
   syncBoard();
+  updateUndoButton();
+  updateStatus();
+  maybeScheduleAi();
+  view.lastInteract = performance.now();
+}
+
+function undoLastMove() {
+  if (!wasm || view.mode !== 'board' || undoStack.length === 0) return;
+  cancelAi();
+  moveAnim = null;
+  const snap = undoStack.pop();
+  new Uint8Array(wasm.memory.buffer, gameStatePtr, snap.length).set(snap);
+  clearSelection();
+  syncBoard();
+  updateUndoButton();
   updateStatus();
   maybeScheduleAi();
   view.lastInteract = performance.now();
@@ -1296,9 +1327,15 @@ function onBoardClick(clientX, clientY) {
     for (const target of targetSquares) {
       if (target.sq === s) {
         const before = cells.slice();
+        const snapshot = snapshotState();
         const moved = wasm.game_move(gameStatePtr, 1, selectedSq, s) >>> 0;
         clearSelection();
         if (moved) {
+          if (snapshot) {
+            undoStack.push(snapshot);
+            if (undoStack.length > MAX_UNDO) undoStack.shift();
+            updateUndoButton();
+          }
           const after = readBoard();
           const moves = diffMoves(before, after);
           if (moves.length > 0) {
@@ -1351,6 +1388,8 @@ levelSelect.addEventListener('change', () => {
   maybeScheduleAi();
   view.lastInteract = performance.now();
 });
+
+undoBtn.addEventListener('click', undoLastMove);
 
 resetBtn.addEventListener('click', resetGame);
 
@@ -1745,7 +1784,7 @@ async function boot() {
   view.targetX = view.targetXTarget;
   view.targetY = view.targetYTarget;
   view.targetZ = view.targetZTarget;
-  view.spinWeight = 1;
+  view.spinWeight = 0;
 
   gl.enable(gl.DEPTH_TEST);
   gl.depthFunc(gl.LEQUAL);

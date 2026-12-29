@@ -180,6 +180,13 @@ h1 {
 
 .toggle:hover { color: rgba(236, 230, 216, 0.86); }
 
+.toggle:disabled,
+.toggle:disabled:hover {
+  color: rgba(236, 230, 216, 0.28);
+  border-color: rgba(216, 179, 106, 0.12);
+  cursor: default;
+}
+
 .level-toggle {
   position: relative;
   padding-right: 26px;
