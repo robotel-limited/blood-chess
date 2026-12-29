@@ -1748,7 +1748,7 @@ function frame(now) {
 }
 
 async function boot() {
-  const res = await fetch('./piece.wasm');
+  const res = await fetch('./piece.wasm?v=squares1');
   if (!res.ok) fatal('Could not load piece.wasm (HTTP ' + res.status + ').\nRun the page through a local server.');
   const bytes = await res.arrayBuffer();
   const { instance } = await WebAssembly.instantiate(bytes, {});

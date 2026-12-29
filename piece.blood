@@ -729,7 +729,7 @@ priv fn build_board(mut verts: [f32], mut indices: [u32]) -> u64 {
         for file in 0..BOARD_FILES {
             let x0 = -BOARD_HALF + file.to_f32() * BOARD_SQUARE
             let x1 = x0 + BOARD_SQUARE
-            let mat = if (file + rank) % 2u64 == 1u64 { MAT_LIGHT } else { MAT_DARK }
+            let mat = if (file + rank) % 2u64 == 1u64 { MAT_DARK } else { MAT_LIGHT }
             add_tile(
                 mut verts, mut indices,
                 idx * 4u64, idx * 6u64,
