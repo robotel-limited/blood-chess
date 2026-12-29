@@ -1,7 +1,8 @@
 // DOM event wiring for buttons, pointer drag, zoom and spin.
 import {
   S, view, canvas, pieceButtons, sideButtons, levelSelect, undoBtn,
-  resetBtn, themeButtons, spinBtn,
+  replayBtn, replayPrevBtn, replayPlayBtn, replayPauseBtn, replayNextBtn,
+  replayStopBtn, replaySpeedSelect, resetBtn, themeButtons, spinBtn,
 } from './state.js';
 import { clamp } from './math.js';
 import { cameraForMode } from './camera.js';
@@ -11,6 +12,9 @@ import {
   maybeScheduleAi,
 } from './game.js';
 import { onBoardClick } from './click.js';
+import {
+  startReplay, playReplay, pauseReplay, stepReplay, stopReplay, setReplaySpeed,
+} from './replay.js';
 
 export function attachEvents() {
 for (const button of pieceButtons) {
@@ -50,6 +54,15 @@ for (const button of sideButtons) {
 }
 
 undoBtn.addEventListener('click', undoLastMove);
+
+replayBtn.addEventListener('click', startReplay);
+replayPlayBtn.addEventListener('click', playReplay);
+replayPauseBtn.addEventListener('click', pauseReplay);
+replayPrevBtn.addEventListener('click', () => stepReplay(-1));
+replayNextBtn.addEventListener('click', () => stepReplay(1));
+replayStopBtn.addEventListener('click', stopReplay);
+replaySpeedSelect.addEventListener('change', () => setReplaySpeed(replaySpeedSelect.value));
+setReplaySpeed(replaySpeedSelect.value);
 
 resetBtn.addEventListener('click', resetGame);
 

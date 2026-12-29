@@ -10,24 +10,28 @@ function easeInOutCubic(t) {
 
 function animState(now) {
   if (!S.moveAnim) return null;
+  const speed = S.moveAnim.speed > 0 ? S.moveAnim.speed : 1;
+  const tintMs = MOVE_TINT_MS / speed;
+  const slideMs = MOVE_SLIDE_MS / speed;
+  const fadeMs = MOVE_FADE_MS / speed;
   const elapsed = Math.max(0, now - S.moveAnim.start);
-  if (elapsed < MOVE_TINT_MS) {
-    return { t: 0, highlight: easeOutCubic(elapsed / MOVE_TINT_MS), lift: 0 };
+  if (elapsed < tintMs) {
+    return { t: 0, highlight: easeOutCubic(elapsed / tintMs), lift: 0 };
   }
-  const slideEnd = MOVE_TINT_MS + MOVE_SLIDE_MS;
+  const slideEnd = tintMs + slideMs;
   if (elapsed < slideEnd) {
-    const u = (elapsed - MOVE_TINT_MS) / MOVE_SLIDE_MS;
+    const u = (elapsed - tintMs) / slideMs;
     return {
       t: easeInOutCubic(u),
       highlight: 1,
       lift: Math.sin(Math.PI * u) * MOVE_LIFT,
     };
   }
-  const u = Math.min(1, (elapsed - slideEnd) / MOVE_FADE_MS);
+  const u = Math.min(1, (elapsed - slideEnd) / fadeMs);
   return { t: 1, highlight: 1 - easeOutCubic(u), lift: 0 };
 }
 
-function startMoveAnim(moves, after, ai, onDone) {
+function startMoveAnim(moves, after, ai, onDone, speed = 1) {
   S.moveAnim = {
     moves,
     fromSet: new Set(moves.map((m) => m.from)),
@@ -35,6 +39,7 @@ function startMoveAnim(moves, after, ai, onDone) {
     start: performance.now(),
     ai,
     onDone,
+    speed: speed > 0 ? speed : 1,
   };
 }
 
@@ -47,7 +52,9 @@ function finishMoveAnim() {
 }
 
 function updateMoveAnim(now) {
-  if (S.moveAnim && now - S.moveAnim.start >= MOVE_TOTAL_MS) finishMoveAnim();
+  if (!S.moveAnim) return;
+  const speed = S.moveAnim.speed > 0 ? S.moveAnim.speed : 1;
+  if (now - S.moveAnim.start >= MOVE_TOTAL_MS / speed) finishMoveAnim();
 }
 
 function findPromotionFrom(before, after, to, usedFrom) {

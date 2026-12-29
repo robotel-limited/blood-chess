@@ -3,10 +3,13 @@ import { finishMoveAnim } from './animation.js';
 import { clearSelection } from './selection.js';
 import { updateUndoButton, cancelAi, updateBoardLede } from './game.js';
 import { cameraForMode } from './camera.js';
+import { stopReplay, refreshReplayControls } from './replay.js';
 
 function selectPiece(mode, kind) {
   view.mode = mode;
   if (mode === 'single') view.kind = kind;
+  if (mode !== 'board') stopReplay();
+  else refreshReplayControls();
   if (mode !== 'board' && S.moveAnim) finishMoveAnim();
   clearSelection();
   const activeKind = mode === 'all' ? 'all' : mode === 'board' ? 'board' : String(kind);

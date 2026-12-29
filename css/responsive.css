@@ -54,4 +54,8 @@
     font-size: 9px;
     letter-spacing: 0.12em;
   }
+  .replay-bar {
+    bottom: 10px;
+    gap: 5px;
+  }
 }

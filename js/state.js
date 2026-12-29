@@ -36,6 +36,14 @@ export const sideButtons = Array.from(sideGroup.querySelectorAll('[data-side]'))
 export const levelWrap = document.getElementById('levelWrap');
 export const levelSelect = document.getElementById('levelSelect');
 export const undoBtn = document.getElementById('undoBtn');
+export const replayBtn = document.getElementById('replayBtn');
+export const replayBar = document.getElementById('replayBar');
+export const replayPrevBtn = document.getElementById('replayPrevBtn');
+export const replayPlayBtn = document.getElementById('replayPlayBtn');
+export const replayPauseBtn = document.getElementById('replayPauseBtn');
+export const replayNextBtn = document.getElementById('replayNextBtn');
+export const replayStopBtn = document.getElementById('replayStopBtn');
+export const replaySpeedSelect = document.getElementById('replaySpeedSelect');
 export const resetBtn = document.getElementById('resetBtn');
 export const statusEl = document.getElementById('status');
 export const pieceButtons = Array.from(document.querySelectorAll('.pieces [data-kind]'));
@@ -83,6 +91,16 @@ export const view = {
 
 export const cells = new Uint8Array(64);
 export const undoStack = [];
+
+export const replay = {
+  history: [],
+  active: false,
+  playing: false,
+  index: 0,
+  autoTimer: null,
+  autoDone: false,
+  speed: 1,
+};
 
 export const S = {
   groundVao: null,

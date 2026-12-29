@@ -6,11 +6,11 @@
 <meta name="theme-color" content="#05070c">
 <title>Chessboard — Blood Chess 3D</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23070a12'/%3E%3Cpath d='M16 2l2 5h4v4h-4v11h-4V11H10V7h4z' fill='%23d8b36a'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="./css/base.css?v=sparu1">
-<link rel="stylesheet" href="./css/header.css?v=sparu1">
-<link rel="stylesheet" href="./css/controls.css?v=sparu1">
-<link rel="stylesheet" href="./css/overlay.css?v=sparu1">
-<link rel="stylesheet" href="./css/responsive.css?v=sparu1">
+<link rel="stylesheet" href="./css/base.css?v=replay1">
+<link rel="stylesheet" href="./css/header.css?v=replay1">
+<link rel="stylesheet" href="./css/controls.css?v=replay1">
+<link rel="stylesheet" href="./css/overlay.css?v=replay1">
+<link rel="stylesheet" href="./css/responsive.css?v=replay1">
 </head>
 <body>
 <canvas id="scene" aria-label="3D chessboard with pieces procedurally generated in Blood"></canvas>
@@ -56,6 +56,7 @@
     </select>
   </label>
   <button type="button" id="undoBtn" class="toggle" disabled title="Undo the last move">Undo</button>
+  <button type="button" id="replayBtn" class="toggle" disabled title="Replay the game from the start">Replay</button>
   <button type="button" id="resetBtn" class="toggle">New game</button>
   <button type="button" id="spinBtn" class="toggle" aria-pressed="false">
     <span class="dot"></span>Spin
@@ -64,6 +65,26 @@
 
 <div class="status" id="status" aria-live="polite">White to move</div>
 
+<div class="replay-bar" id="replayBar" hidden role="group" aria-label="Replay controls">
+  <div class="segmented" role="group" aria-label="Replay transport">
+    <button type="button" id="replayPrevBtn" title="Reverse one move" aria-label="Reverse one move">Prev</button>
+    <button type="button" id="replayPlayBtn" title="Play" aria-label="Play">Play</button>
+    <button type="button" id="replayPauseBtn" title="Pause" aria-label="Pause">Pause</button>
+    <button type="button" id="replayNextBtn" title="Forward one move" aria-label="Forward one move">Next</button>
+    <button type="button" id="replayStopBtn" title="Stop replay" aria-label="Stop replay">Stop</button>
+  </div>
+  <label class="toggle level-toggle replay-speed" title="Replay speed">
+    <span class="tag">Speed</span>
+    <select id="replaySpeedSelect" class="level-select" aria-label="Replay speed">
+      <option value="0.5">0.5×</option>
+      <option value="1" selected>1×</option>
+      <option value="2">2×</option>
+      <option value="4">4×</option>
+      <option value="8">8×</option>
+    </select>
+  </label>
+</div>
+
 <footer class="hint">
   <span>click a piece</span><span class="sep">·</span><span>drag to rotate</span><span class="sep">·</span><span>scroll to zoom</span>
 </footer>
@@ -71,7 +92,7 @@
 <div id="loading" class="loading"><span>setting up the pieces on the board…</span></div>
 <div id="fatal" class="fatal" hidden></div>
 
-<script type="module" src="./piece.js?v=sparu1"></script>
+<script type="module" src="./piece.js?v=replay1"></script>
 <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "40b74f21df0e4c049e72c6fc54986fbc"}'></script><!-- End Cloudflare Web Analytics -->
 </body>
 </html>

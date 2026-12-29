@@ -13,6 +13,11 @@
   pointer-events: none;
   user-select: none;
   white-space: nowrap;
+  transition: opacity 0.25s ease;
+}
+
+body.replay-open .hint {
+  opacity: 0;
 }
 
 .hint .sep { color: rgba(216, 179, 106, 0.5); }
@@ -51,6 +56,32 @@
 .status.thinking {
   color: #ffe0ad;
   border-color: rgba(255, 210, 140, 0.5);
+}
+
+.status.replaying {
+  color: #ffe0ad;
+  border-color: rgba(216, 179, 106, 0.6);
+  box-shadow: 0 0 24px rgba(216, 179, 106, 0.16);
+}
+
+.replay-bar {
+  position: fixed;
+  left: 50%;
+  bottom: clamp(16px, 3vw, 32px);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: calc(100vw - 24px);
+  z-index: 3;
+}
+
+.replay-bar .segmented button:disabled,
+.replay-bar .segmented button:disabled:hover {
+  color: rgba(236, 230, 216, 0.26);
+  cursor: default;
 }
 
 .loading {

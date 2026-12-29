@@ -8,6 +8,7 @@ import { isPortrait, cameraForMode } from './camera.js';
 import { selectPiece } from './views.js';
 import { syncBoard, updateStatus } from './game.js';
 import { updateMoveAnim } from './animation.js';
+import { resetHistory, isReplayActive } from './replay.js';
 import { render } from './render.js';
 import { attachEvents } from './events.js';
 
@@ -26,7 +27,7 @@ function frame(now) {
   }
 
   const idle = now - view.lastInteract > 1400;
-  const spinTarget = view.autoSpin && !view.dragging && idle && S.selectedSq < 0 && !S.aiThinking && !S.moveAnim ? 1 : 0;
+  const spinTarget = view.autoSpin && !view.dragging && idle && S.selectedSq < 0 && !S.aiThinking && !S.moveAnim && !isReplayActive() ? 1 : 0;
   view.spinWeight += (spinTarget - view.spinWeight) * (1 - Math.exp(-dt * 2.2));
   const k = 1 - Math.exp(-dt * 4.2);
   view.azimuth += (view.azimuthTarget - view.azimuth) * k;
@@ -105,6 +106,7 @@ async function boot() {
   S.aiLevel = Number(levelSelect.value) || 0;
   selectPiece('board', 0);
   syncBoard();
+  resetHistory();
   updateStatus();
   view.distance = view.distanceTarget;
   view.elevation = view.elevationTarget;

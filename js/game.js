@@ -1,6 +1,10 @@
 import { S, cells, view, undoStack, MAX_UNDO, undoBtn, ledeEl, statusEl } from './state.js';
 import { diffMoves, startMoveAnim } from './animation.js';
 import { clearSelection } from './selection.js';
+import {
+  recordHistory, truncateHistory, resetHistory, refreshReplayControls,
+  replayStatusInfo, scheduleAutoReplay, setReplayStatusListener, stopReplay, isReplayActive,
+} from './replay.js';
 
 function readBoard() {
   const out = new Uint8Array(64);
@@ -40,6 +44,15 @@ function updateBoardLede() {
 }
 
 function updateStatus() {
+  if (isReplayActive()) {
+    const info = replayStatusInfo();
+    statusEl.textContent = info.text;
+    statusEl.classList.toggle('check', false);
+    statusEl.classList.toggle('over', false);
+    statusEl.classList.toggle('thinking', false);
+    statusEl.classList.toggle('replaying', true);
+    return;
+  }
   refreshGameInfo();
   let text = S.gameSide === 0 ? 'White to move' : 'Black to move';
   let state = '';
@@ -75,6 +88,9 @@ function updateStatus() {
   statusEl.classList.toggle('check', state === 'check');
   statusEl.classList.toggle('over', state === 'over');
   statusEl.classList.toggle('thinking', state === 'thinking');
+  statusEl.classList.toggle('replaying', false);
+  refreshReplayControls();
+  scheduleAutoReplay();
 }
 
 function cancelAi() {
@@ -90,7 +106,7 @@ function maybeScheduleAi() {
     clearTimeout(S.aiTimer);
     S.aiTimer = null;
   }
-  if (S.moveAnim) return;
+  if (S.moveAnim || isReplayActive()) return;
   const active = view.mode === 'board' && S.aiLevel > 0 && S.gameStatus === 0 && S.gameSide === S.aiSide;
   if (!active) {
     if (S.aiThinking) {
@@ -103,16 +119,23 @@ function maybeScheduleAi() {
   updateStatus();
   S.aiTimer = setTimeout(() => {
     S.aiTimer = null;
-    if (!S.wasm || S.moveAnim || view.mode !== 'board' || S.aiLevel <= 0 || S.gameStatus !== 0 || S.gameSide !== S.aiSide) {
+    if (!S.wasm || S.moveAnim || isReplayActive() || view.mode !== 'board' || S.aiLevel <= 0 || S.gameStatus !== 0 || S.gameSide !== S.aiSide) {
       S.aiThinking = false;
       if (S.wasm) updateStatus();
       return;
     }
     const before = cells.slice();
-    S.wasm.game_ai(S.gameStatePtr, 1, S.aiLevel);
+    const aiMove = S.wasm.game_ai(S.gameStatePtr, 1, S.aiLevel) >>> 0;
     S.aiThinking = false;
     clearSelection();
+    if (aiMove === 0xffffffff) {
+      syncBoard();
+      updateStatus();
+      view.lastInteract = performance.now();
+      return;
+    }
     const after = readBoard();
+    recordHistory(after);
     const moves = diffMoves(before, after);
     if (moves.length === 0) {
       syncBoard();
@@ -131,11 +154,13 @@ function maybeScheduleAi() {
 function resetGame() {
   if (!S.wasm) return;
   cancelAi();
+  stopReplay();
   S.moveAnim = null;
   undoStack.length = 0;
   S.wasm.game_reset(S.gameStatePtr, 1);
   clearSelection();
   syncBoard();
+  resetHistory();
   updateUndoButton();
   updateStatus();
   maybeScheduleAi();
@@ -145,9 +170,13 @@ function resetGame() {
 function undoLastMove() {
   if (!S.wasm || view.mode !== 'board' || undoStack.length === 0) return;
   cancelAi();
+  stopReplay();
   S.moveAnim = null;
-  const snap = undoStack.pop();
+  const entry = undoStack.pop();
+  const snap = entry.state;
+  const historyLen = entry.historyLen || 1;
   new Uint8Array(S.wasm.memory.buffer, S.gameStatePtr, snap.length).set(snap);
+  truncateHistory(historyLen);
   clearSelection();
   syncBoard();
   updateUndoButton();
@@ -155,5 +184,7 @@ function undoLastMove() {
   maybeScheduleAi();
   view.lastInteract = performance.now();
 }
+
+setReplayStatusListener(updateStatus);
 
 export { readBoard, syncBoard, snapshotState, updateUndoButton, refreshGameInfo, updateBoardLede, updateStatus, cancelAi, maybeScheduleAi, resetGame, undoLastMove };
